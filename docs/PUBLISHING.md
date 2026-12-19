@@ -3,7 +3,7 @@
 Status: **native DSH 0.3 release `0.3.0`**, source at
 [`sqlchan/llf-superagent`](https://github.com/sqlchan/llf-superagent). The release is distributed through a
 format-1 plugin-market index hosted in this repository; it is not published to npm yet. The installable
-release commit is the source commit that `market/index.json` pins; `v0.3.0` tags the index-update commit
+release commit is `f3d3d126805e9b42ec747187dfaeb982a33dd919`; `v0.3.0` tags the index-update commit
 that follows it so the index can name its release commit. The
 [v0.3.0 GitHub Release](https://github.com/sqlchan/llf-superagent/releases/tag/v0.3.0) also attaches
 `llf-superagent-0.3.0.tgz` as the manual **Add plugin** fallback. The earlier `dsh-superagent` `v0.2.0`

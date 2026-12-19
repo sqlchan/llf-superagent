@@ -54,7 +54,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/sqlchan/llf-superagent",
-            "commit": "b0d50c74ce2a80853b18b0993f880f8f8e884a58"
+            "commit": "f3d3d126805e9b42ec747187dfaeb982a33dd919"
           },
           "engines": {
             "dsh": "^0.3.0-rc.4"
