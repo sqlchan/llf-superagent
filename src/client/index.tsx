@@ -45,7 +45,7 @@ function Mounted({ ctx, t }: { ctx: ClientContext; t: T }) {
   return <App t={t} openSession={openSession} deploymentForm={form} />
 }
 
-export const inject = ['slots', 'locale', 'sessions', 'uiWorkspace']
+export const inject = ['slots', 'locale', 'sessions', 'uiWorkspace', 'layout']
 /** Registers the panel, sidebar icon, and Plugin Manager config view; `configForms` is optional (without it, machine settings are read-only). */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-superagent: dictionaries')
@@ -55,4 +55,26 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 10, label: () => t('panel'), locale: NS }, HammerIcon))
   ctx.slots.inject('plugins.row.config', () => ctx.slots.register({ name: 'plugins.row.config', key: `${ENTRY}#${ENTRY}`, locale: NS },
     (props: PluginConfigViewProps & { t: T }) => <PluginConfig t={props.t} view={props.view} form={props.form} />))
+  // #superagent opens the panel in the standalone Web UI. #superagent-embed is the desktop
+  // launcher's iframe mode: also collapse the inner sidebar and report that the panel is ready.
+  ctx.effect(() => {
+    const hash = window.location.hash
+    const embedded = hash === '#superagent-embed'
+    if (hash !== '#superagent' && !embedded) return () => {}
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      attempts += 1
+      try {
+        ctx.layout.selectPanel(PANEL_ID)
+        if (embedded) {
+          if (window.innerWidth >= 1024) ctx.layout.toggleSidebar()
+          if (window.parent !== window) window.parent.postMessage({ type: 'dsh-superagent-embedded-ready' }, '*')
+        }
+        window.clearInterval(timer)
+      } catch {
+        if (attempts >= 100) window.clearInterval(timer)
+      }
+    }, 50)
+    return () => window.clearInterval(timer)
+  }, 'dsh-superagent: select panel from URL hash')
 }
