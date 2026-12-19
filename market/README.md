@@ -26,4 +26,4 @@ until a package is published and the commit is updated.
 - Never include credentials, personal absolute paths or machine-specific data. The index is public.
 - Validate after editing: `node market/validate-index.mjs market/index.json` (omit
   `--allow-placeholders` for a release). The validator reports the fields it checked.
-- Full release steps, markingeting routes and known gaps are in `docs/PUBLISHING.md`.
+- Full release steps, distribution routes and known gaps are in `docs/PUBLISHING.md`.

@@ -26,7 +26,7 @@ This is the one-click route: the index points to a commit-pinned copy of this re
 
 ### From a package or this checkout
 
-From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `dsh-superagent-0.2.0.tgz` is a complete plugin package. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
+From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `dsh-superagent-0.2.0.tgz` is a complete plugin package. [Release v0.2.0](https://github.com/sqlchan/dsh-superagent/releases/tag/v0.2.0) also attaches the same tarball. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
 
 ## First run
 
