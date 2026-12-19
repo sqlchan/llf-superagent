@@ -54,7 +54,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/sqlchan/dsh-superagent",
-            "commit": "7ec10728b887f196f1b194d61e579ca32b3c97cd"
+            "commit": "b0d50c74ce2a80853b18b0993f880f8f8e884a58"
           },
           "engines": {
             "dsh": "^0.3.0-rc.4"

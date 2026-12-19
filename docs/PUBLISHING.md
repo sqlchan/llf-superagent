@@ -3,7 +3,7 @@
 Status: **native DSH 0.3 release `0.2.0`**, source at
 [`sqlchan/dsh-superagent`](https://github.com/sqlchan/dsh-superagent). The release is distributed through a
 format-1 plugin-market index hosted in this repository; it is not published to npm yet. The installable
-release commit is `7ec10728b887f196f1b194d61e579ca32b3c97cd` (tag `v0.2.0`); the commit that updates this
+release commit is `b0d50c74ce2a80853b18b0993f880f8f8e884a58` (tag `v0.2.0`); the commit that updates this
 index is one step later so the index can name its release commit. The
 [v0.2.0 GitHub Release](https://github.com/sqlchan/dsh-superagent/releases/tag/v0.2.0) also attaches
 `dsh-superagent-0.2.0.tgz` as the manual **Add plugin** fallback.
