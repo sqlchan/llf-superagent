@@ -14,6 +14,10 @@ this repository and points to a commit-pinned Git install of `dsh-superagent`:
 4. Open **Plugins → 已安装 → Superagent** and switch on **启用 Superagent** (market installs start disabled by design).
 5. Open **Superagent** in the sidebar and follow `SETUP.md`.
 
+If **Discover** reports that it cannot read the index, DSH could not reach `raw.githubusercontent.com`. DSH follows the `HTTP_PROXY` / `HTTPS_PROXY` environment variables rather than the operating system's proxy settings: set them in `~/.dsh/.env` (or `%USERPROFILE%\.dsh\.env` on Windows) and restart DSH, or use this jsDelivr mirror of the same index:
+
+`https://cdn.jsdelivr.net/gh/sqlchan/dsh-superagent@main/market/index.json`
+
 The index contains a display title, description, author, homepage, repository, inline SVG icon and one
 version entry (`0.2.0`). The version's `source` is a Git URL plus the 40-hex release commit, which includes
 the built `lib/` bundle. No npm publication or local build is required on the recipient's side.

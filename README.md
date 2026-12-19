@@ -25,6 +25,10 @@ Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, 
 
 This is the one-click route: the index points to a commit-pinned copy of this repository that includes the built plugin. No npm login is needed on the recipient's side.
 
+If **Discover** reports that it cannot read the index, DSH could not reach `raw.githubusercontent.com`. DSH follows the `HTTP_PROXY` / `HTTPS_PROXY` environment variables rather than the operating system's proxy settings: set them in `~/.dsh/.env` (or `%USERPROFILE%\.dsh\.env` on Windows) and restart DSH, or add this jsDelivr mirror of the same index instead:
+
+`https://cdn.jsdelivr.net/gh/sqlchan/dsh-superagent@main/market/index.json`
+
 ### From a package or this checkout
 
 From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `dsh-superagent-0.2.0.tgz` is a complete plugin package. [Release v0.2.0](https://github.com/sqlchan/dsh-superagent/releases/tag/v0.2.0) also attaches the same tarball. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
