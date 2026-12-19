@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Superagent",
+    "zh": "Superagent"
+  },
+  "description": {
+    "en": "Superagent for DeepSeek Harness: a proactive agent that turns authorized GitHub (and optional Feishu) requests into Tickets, each executed in its own DSH Session.",
+    "zh": "DeepSeek Harness 的 Superagent：面向单个 GitHub 仓库的主动式智能体，把获授权的请求（以及可选的飞书请求）转为 Ticket，并让每个 Ticket 在各自的 DSH 会话中执行。"
+  },
+  "metadata": {
+    "categories": {
+      "workflow": {
+        "title": {
+          "en": "Workflow",
+          "zh": "工作流"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-superagent",
+      "title": {
+        "en": "Superagent",
+        "zh": "Superagent"
+      },
+      "description": {
+        "en": "Watch one GitHub repository, turn authorized requests into Tickets, and execute each in its own DSH Session.",
+        "zh": "监听单个 GitHub 仓库，把获授权的请求转为 Ticket，并在各自的 DSH 会话中执行。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2IiBmaWxsPSJub25lIj4KICA8cGF0aCBkPSJNOC41IDhoMTQuMjVsNC43NSAyLjR2NC4zNUwyMi43NSAxN0g4LjVBMS43NSAxLjc1IDAgMCAxIDYuNzUgMTUuMjVWOS43NUExLjc1IDEuNzUgMCAwIDEgOC41IDhaIiBmaWxsPSIjMkY2MkM0Ii8+CiAgPHBhdGggZD0iTTE0LjI1IDE3djcuNzVhMy43NSAzLjc1IDAgMCAwIDcuNSAwVjE3IiBzdHJva2U9IiMyRjYyQzQiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8cGF0aCBkPSJNMTQuMjUgMjIuMjVoNy41IiBzdHJva2U9IiMyRjYyQzQiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==",
+      "author": "DeepSeek Harness Team",
+      "homepage": "https://github.com/OWNER/dsh-superagent#readme",
+      "repository": {
+        "url": "https://github.com/OWNER/dsh-superagent"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "superagent",
+          "github",
+          "tickets",
+          "workflow",
+          "agent",
+          "feishu",
+          "pull-request"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1797638400,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/OWNER/dsh-superagent",
+            "commit": "0000000000000000000000000000000000000000"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.4"
+          }
+        }
+      ]
+    }
+  ]
+}

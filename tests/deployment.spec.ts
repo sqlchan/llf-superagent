@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Config, executable, machineOf, resolveDeployment, resolveFeishuBot, type Machine, type Probe } from '../src/deployment.ts'
+import { Config, defaultStateDir, executable, machineOf, resolveDeployment, resolveFeishuBot, type Machine, type Probe } from '../src/deployment.ts'
 import { gitEnv } from './fixtures/git.ts'
 
 const exec = promisify(execFile)
@@ -40,15 +40,16 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 vi.setConfig({ testTimeout: 30_000 })
 
 describe('configuration schema', () => {
-  it('requires only the state directory and reads the editable fields through references', () => {
-    expect(() => Config({})).toThrow('stateDir')
+  it('defaults the state directory, requires it to be absolute, and reads the editable fields through references', () => {
+    // 0.3 plugin configuration: stateDir defaults inside the DSH home; an explicit value must be an absolute path.
+    expect(Config({}).stateDir).toBe(defaultStateDir())
     const read = machineOf(Config({ stateDir: join(dir, 'state') }))
     // Limits are volatile references that the loader updates in place and callers read when used.
     expect({ ...read, promptMaxChars: read.promptMaxChars.get(), admissionContextMaxPages: read.admissionContextMaxPages.get(),
       admissionContextTimeoutMs: read.admissionContextTimeoutMs.get() })
       .toEqual({ stateDir: join(dir, 'state'), promptMaxChars: 100000, admissionContextMaxPages: 10, admissionContextTimeoutMs: 15000 })
-    expect(() => Config(minimal({ stateDir: 'relative/dir' }))).toThrow()
-    expect(() => Config(minimal({ stateDir: '~/dir' }))).toThrow()
+    expect(() => machineOf(Config(minimal({ stateDir: 'relative/dir' })))).toThrow('stateDir must be an absolute path')
+    expect(() => machineOf(Config(minimal({ stateDir: '~/dir' })))).toThrow('stateDir must be an absolute path')
   })
   it('names keys the configuration does not define, and where the values of older keys live now', () => {
     const raw = minimal({ repository: 'acme/widgets', repositoryPath: '/srv/widgets', blockedCommands: [], author: { name: 'Alice' }, extra: 1 })
@@ -56,7 +57,44 @@ describe('configuration schema', () => {
   })
 })
 
-describe('setup', () => {
+describe.runIf(process.platform === 'win32')('setup with Windows command shims', () => {
+  it('finds PATH commands through PATHEXT, skipping the worker shims, and reads their answers through the probe', async () => {
+    const bin = join(dir, 'win-bin'); mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'gh.cmd'), '@echo off\r\n')
+    writeFileSync(join(bin, 'lark-cli.cmd'), '@echo off\r\n')
+    const calls: { argv: string[]; env: NodeJS.ProcessEnv | undefined }[] = []
+    // PATHEXT entries may be upper-case (`.CMD`); Windows resolves both, so compare command paths case-insensitively.
+    const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+    const gh = join(bin, 'gh.cmd'), lark = join(bin, 'lark-cli.cmd')
+    const winProbe: Probe = async (argv, env) => {
+      calls.push({ argv: [...argv], env })
+      const args = argv.slice(1).join(' ')
+      if (same(argv[0]!, gh) && args === 'api user') return '{"login":"Agent-Bot","id":7}'
+      if (same(argv[0]!, gh) && args === 'api repos/acme/widgets --jq {name: .full_name, push: .permissions.push}') return '{"name":"acme/widgets","push":true}'
+      if (same(argv[0]!, lark) && args === 'auth status') return JSON.stringify({ appId: 'cli_bot', brand: 'lark', identities: { bot: { status: 'ready' } } })
+      if (same(argv[0]!, lark) && args === 'config strict-mode') return 'strict-mode: bot (source: profile)'
+      if (argv.includes('api') && argv.includes('GET') && argv.includes('/open-apis/bot/v3/info')) {
+        return JSON.stringify({ bot: { open_id: 'ou_bot', app_name: 'Widgets Bot' }, code: 0 })
+      }
+      throw new Error(`unexpected probe: ${argv.join(' ')}`)
+    }
+    const deployment = await resolveDeployment(machine(), { repository: 'acme/widgets', cli: 'gh' }, winProbe, bin)
+    expect(deployment).toMatchObject({ repository: 'acme/widgets', github: { login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' } })
+    expect(deployment.github!.cli.toLowerCase()).toBe(gh.toLowerCase())
+    expect(calls[0]!.argv.slice(1)).toEqual(['api', 'user'])
+    const feishu = await resolveFeishuBot(machine(), { cli: 'lark-cli' }, winProbe, bin)
+    expect(feishu).toMatchObject({ appId: 'cli_bot', brand: 'lark', botId: 'ou_bot', name: 'Widgets Bot' })
+    expect(feishu!.cli.toLowerCase()).toBe(lark.toLowerCase())
+    // The Feishu probe passes its non-interactive switches as environment overrides, never as an `env` argv wrapper.
+    const statusCall = calls.find(call => call.argv.includes('auth') && call.argv.includes('status'))!
+    expect(statusCall.argv.slice(1)).toEqual(['auth', 'status'])
+    expect(statusCall.env).toEqual({ LARKSUITE_CLI_NO_UPDATE_NOTIFIER: '1', LARKSUITE_CLI_NO_SKILLS_NOTIFIER: '1' })
+  })
+})
+
+// The fake CLIs below are POSIX shell scripts run through a `PATH` of `:`-separated directories; the same resolution
+// logic is covered on Windows with `.cmd` stand-ins and an in-process probe below.
+describe.runIf(process.platform !== 'win32')('setup', () => {
   it('reads the repository from the GitHub Source and the accounts from their CLIs, skipping the worker shims', async () => {
     const deployment = await resolveDeployment(machine(), { repository: 'acme/widgets', cli: 'gh' }, probe, path)
     expect(deployment).toMatchObject({ repository: 'acme/widgets', github: { cli: join(dir, 'bin', 'gh'), login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' } })

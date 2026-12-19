@@ -1,79 +1,90 @@
-# SETUP
+# Native DSH 0.3 setup
 
-Instructions for an agent that sets up dsh-superagent with its operator. If you are a person, ask your coding agent to read this file and follow it.
+This is the operator checklist for the native Superagent plugin. It installs into the DSH profile you already use; there is no separate Web service, WSL distribution, dedicated profile or iframe. A coding agent can carry out the steps with you, but never ask for a password, token or app secret in chat: those belong in the CLIs' own login/secret prompts.
 
-## How to run the setup
+## 1. Install
 
-The setup follows [docs/000-philosophy.md](docs/000-philosophy.md): it takes as little of the operator's attention as possible.
+Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installation, refresh or reopen DSH if the new sidebar entry does not appear, and open **Superagent**.
 
-- **Before the first question,** read only this file and `docs/000-philosophy.md`, and run the probe below once. Read nothing else until every answer is collected.
-- **Ask one question per message,** about one thing. Wait for the answer before the next one. Skip a question the probe already answers.
-- **Keep each message under 300 words,** unless the operator asks for more. Give each question a recommended answer the operator can accept with one word, and one sentence on why it matters.
-- **Do not execute while asking.** Collect every answer, then send one message with the full plan, and execute only after the operator confirms it.
-- **Never ask for a secret in the chat.** Steps that need the operator's hands, such as creating an account, signing a CLI in or entering an app secret, go into one message with the exact commands to run in their own terminal.
-- **Teach the philosophy through the questions,** one sentence at a time, not as a lecture.
+The panel reports what is still missing. Everything below is edited in **Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
 
-## 1. Probe
+## 2. GitHub account and repository
 
-Run from this checkout, once, and keep the result to yourself:
+The agent comments, pushes branches and opens pull requests through a GitHub CLI login. Use that CLI's normal sign-in flow; the plugin does not store the token.
 
-```sh
-node -v; pnpm -v; git --version; tmux -V; python3 --version; gh --version | head -1; dsh --version
-gh api user --jq .login
-command -v lark-cli
-grep -l -E 'id: dsh-superagent\b' "${DSH_HOME:-$HOME/.dsh}"/profiles/*/cordis.patch.yml 2>/dev/null
+1. Install GitHub CLI 2.48 or newer, sign it in, and check `gh api user --jq .login`. On Windows the CLI must be a native executable (`.exe`) or a command on `PATH` that resolves to one. On POSIX, a shell wrapper can select a dedicated account and configuration directory; the **Agent GitHub CLI** field accepts a command name or an absolute path.
+2. The account needs read and push access to the target repository. It may be a dedicated bot account rather than your personal account; if you use a wrapper, make sure it works when invoked with arguments from DSH's environment.
+3. In **设置 → 来源 → GitHub**, enter the repository as `owner/name` and the **Agent GitHub CLI** (for example `gh`, or `C:\Program Files\GitHub CLI\gh.exe`). Keep the repository on github.com; GitHub Enterprise Server is not supported by this prototype. Save. The setup probe signs in as the CLI, checks repository access/push permission and writes the worker's CLI shims and isolated git configuration.
+
+Saving a changed account or repository runs the setup probe again and reloads the orchestrator. A failed probe is shown in plain language on the Overview and in the save response; fix the named account/CLI issue and save or choose **重新检查 / Check again**.
+
+## 3. Who may ask for work
+
+Go to **设置 → 策略 / Policy**.
+
+- Add each GitHub login that may initiate work to the GitHub **allowed** list. Start narrow: only the people or bot accounts that should be able to spend your model budget and write to the repository.
+- The GitHub **admission** table decides whether an allowed-but-not-mentioning request, an unlisted mention, or an unlisted unaddressed event is ignored, inferred, or handled explicitly. The normal route for a person is an @-mention from an allowed login.
+- The default rules are **Copy fixes** and **Visual fixes**. Edit their instructions to match the work you want Superagent to accept, or add rules for other work.
+- **评估模式 / Eval mode** defaults to `observe`: proposals are recorded but no Ticket or worker starts. Set it to `auto` when you want accepted requests to run automatically. You can also leave it on `observe` and use the evaluator/manual decisions to learn what it would accept first.
+
+## 4. Execution directory and prepare command
+
+Go to **设置 → 执行 / Execution**. Set `maxWorkers` (1–3 is a sensible starting point), an optional worker model, the directory root (empty means `<stateDir>/work`), and the **prepare command** that creates one work directory per Ticket. The directory root and prepare command must use paths and syntax of the machine running DSH.
+
+A simple prepare command clones the repository into the Ticket's directory. Use this on Windows (the plugin runs prepare commands with PowerShell):
+
+```powershell
+git clone --quiet "https://github.com/$env:DSH_SUPERAGENT_GITHUB_REPOSITORY.git" "$env:DSH_SUPERAGENT_DIR"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($env:DSH_SUPERAGENT_GITHUB_PR_HEAD) {
+  git -C "$env:DSH_SUPERAGENT_DIR" fetch --quiet origin $env:DSH_SUPERAGENT_GITHUB_PR_HEAD
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  git -C "$env:DSH_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 ```
 
-- **Prerequisites:** Node.js 22.19+ or 24+, pnpm, git 2.32+, tmux, Python 3.8+, GitHub CLI 2.48+, and DSH within the `engines.dsh` range of `package.json`. A missing one becomes an item of the plan, not a question. DSH also needs a model provider; if the operator has never run DSH with a model, configuring one is an operator step.
-- **Operator login:** the `gh api user` result is the operator's own GitHub login, used as the recommendation in question 5.
-- **Existing profile:** a profile with a `dsh-superagent` entry is an earlier setup: ask whether to continue it, keep its configuration, and read Upgrade in `docs/006-deployment.md`.
+On macOS or Linux the same idea with a POSIX shell is:
 
-## 2. Questions
+```sh
+git clone --quiet "https://github.com/$DSH_SUPERAGENT_GITHUB_REPOSITORY.git" "$DSH_SUPERAGENT_DIR" &&
+if [ -n "${DSH_SUPERAGENT_GITHUB_PR_HEAD:-}" ]; then
+  git -C "$DSH_SUPERAGENT_DIR" fetch --quiet origin "$DSH_SUPERAGENT_GITHUB_PR_HEAD" &&
+  git -C "$DSH_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
+fi
+```
 
-Ask in this order, one per message, following the flow of work in [docs/001-domain.md](docs/001-domain.md): first where Triggers come from, then who may ask for work there, then what the Executor does with a Ticket. Recommendations are in brackets.
+The prepare command runs once when a Ticket's directory is created; a later retry or follow-up reuses that directory. Available variables include `DSH_SUPERAGENT_DIR` (this Ticket's directory), `DSH_SUPERAGENT_NAME`, `DSH_SUPERAGENT_TICKET`, `DSH_SUPERAGENT_GITHUB_REPOSITORY`, `DSH_SUPERAGENT_GITHUB_ACCOUNT`, `DSH_SUPERAGENT_GITHUB_NUMBER`, and `DSH_SUPERAGENT_GITHUB_PR_HEAD` (the PR head ref, when the trigger is a pull request). Use a worktree-based prepare command for a large existing local clone; the original POSIX example remains in the Settings section of [docs/006-deployment.md](docs/006-deployment.md).
 
-**Sources: where requests come from.**
+The worker inherits the configured `gh` (and, when configured, `lark-cli`) as `gh`/`lark-cli`, with `GH_TOKEN` and `GITHUB_TOKEN` removed and git using its own configuration. Git commit identity is deliberately not set: the worker prompt tells the agent to commit under the GitHub account identity, and to follow any author named in the Delivery requirements prompt section.
 
-1. **Sources.** Should the agent take requests from GitHub only, or also from Feishu chats? [GitHub only, unless the team works in Feishu.]
-2. **Repository.** Which github.com repository should the agent work on, as `owner/name`?
-3. **Agent account.** Which GitHub user account will the agent act as? [A dedicated account, never the operator's own: everything the agent writes appears under this name.] It may not exist yet; creating it is an operator step.
-4. With Feishu: **which chats,** by name? The agent looks up their ids after the bot is configured.
+## 5. Prompts and delivery
 
-**Policy: who may ask for work.**
+Use **设置 → 提示词 / Prompts** to tailor the prompt sections. The defaults explain communication, Ticket scope, and pull-request delivery; adjust the Delivery requirements section to your team's review/merge policy and commit identity. Changes are revisioned and apply without restart. The **系统提示 / Prompts** panel also shows which skills are bundled and which sections may be overridden.
 
-5. **On GitHub.** Which GitHub logins may ask the agent for work? [Only `<operator login>`: the agent acts only for people on this list, and a short list keeps the team's noise low while the operator learns how the agent behaves.]
-6. With Feishu: **who may ask in Feishu?** [Everyone in the first chat, kept in sync with its members.]
+## 6. Optional Feishu
 
-**Execution: what the agent does with a Ticket.**
+The Feishu Source is visible in **设置 → 来源** and stays inactive until you configure a bot CLI. It needs `lark-cli` (tested with 1.0.90), a Feishu/Lark app with a bot, and a separate `lark-cli` configuration restricted to the bot identity (strict mode `bot`). Follow [Feishu bot (optional)](docs/006-deployment.md#feishu-bot-optional) in the deployment guide; on Windows use a native `lark-cli` executable that DSH can start directly. After configuring the bot, enter its command or absolute path in the Feishu Source, choose chats and direct-message behavior, save, and check that setup no longer reports a Feishu problem. Feishu enriches triggers with chat/thread context and can sync the allowed list from chat membership.
 
-7. **Checkout.** Which local clone of the repository should each Ticket check out from? [A new clone under `~/src/<name>`.]
-8. **Commit identity.** Who should the agent's commits name as author? [The agent account, so its work is visibly its own.] Another identity, such as the operator's, goes into the Delivery requirements prompt section.
-9. **Auto-merge.** Should the agent enable auto-merge on its own pull requests once they are ready and approved? [No: people merge until the agent's pull requests have been right for a while.] The agent never enables it as the agent account, so with yes it needs the GitHub CLI of another account that may merge: ask the operator to sign one in among the operator steps, and name it in Delivery requirements. With no, remove the auto-merge paragraph from Delivery requirements.
+## 7. Verify
 
-Do not ask about values with a good default; list them in the plan instead:
+1. Open **Superagent** in the sidebar. The Overview should show no setup problem, the GitHub Source should be *ready*, and the executor should show *ready*.
+2. Create an issue or comment in the repository from an allowed account that mentions the agent's GitHub login, for example:
 
-- profile `superagent`, a copy of DSH's Web profile kept apart from the profile the operator works in, so it restarts without closing their Sessions; port `3082`; state directory `<home>/.dsh/state/superagent` as an absolute path;
-- an hourly check from the operator's own profile, which repairs dsh-superagent when it is not running;
-- branch prefix `agent/`;
-- accept mode `observe`, which records proactive work without doing it, and the default rules and prompt sections;
-- with Feishu: the bot reads only mentions, and direct messages are on.
+   `@your-agent-account Please correct the typo in README.md and open a pull request.`
 
-## 3. Plan
+   The watcher picks it up within about a minute (startup polling may take a little longer). The Ticket appears on the Overview and in **执行 / Execution**.
+3. Open a Ticket to see its authorization, Trigger, Decision, assignments, reports and the **打开 Session / Open Session** button. The worker's Session has only the work tools and runs at its Ticket directory. When it reports ready, review the pull request or reply.
+4. To follow up, comment on the issue/PR thread or open the worker Session and write to it. A Ticket that has ended can be resumed by an allowed follow-up or retried from its page.
+5. Use **停止 / Stop** on a Ticket to stop its background work and end that Ticket's current authority. It does not delete the Session or directory.
 
-Send one message, under 300 words: what will be installed, the accounts and CLIs, the settings to save, the operator steps, and the defaults. Ask for one confirmation.
+## 8. Operation, data and recovery
 
-## 4. Execute
+- **State:** `~/.dsh/state/superagent` by default (SQLite database, lock, worker shims, worker git config). Back it up before upgrades. Change `stateDir` only through the plugin configuration row; it is an absolute path and takes effect on reload.
+- **Credentials:** the plugin package contains none. GitHub and Feishu logins/configs live in the CLIs. Worker shells do not inherit your ambient `GH_TOKEN`/`GITHUB_TOKEN` or repository-location variables.
+- **Stop / update:** disable or remove the bundle in **Plugins**; remove the state directory separately if you also want to delete local history. Restarting DSH is safe: Tickets and their Session history persist. A Ticket that was mid-work resumes after a restart.
+- **Permissions and trust:** worker Sessions run as your OS user with full tool access to their directory and the machine. The Policy rule, allowed lists, and prompt rules are guardrails, not an OS sandbox. Do not point it at credentials you would not let an agent read.
+- **Model use:** the main Session evaluates/coordinates and each worker runs its own Session; both consume the DSH model configured for the profile (or the role model you choose in Execution/Eval). Watch usage on your provider plan.
+- **Not migrated from the legacy DSH 0.2 deployment:** the old dedicated WSL profile and its SQLite data are separate. Do not point the native plugin at an old state directory whose account CLI paths belong to WSL; configure the native plugin with paths on the DSH host instead.
 
-1. **Operator steps first.** Read the Accounts section of `docs/006-deployment.md`, write the CLI wrappers yourself, then send one message with what only the operator can do: create the agent account and, with auto-merge, sign a CLI in as the account that enables it, accept the repository invitation as the agent account, run `auth login` for each wrapper, and for Feishu create and publish the bot app and run the `config init` command with its secret. Wait until the operator says it is done, then check each login with `<wrapper> api user --jq .login`.
-2. **Install and start.** Follow the Install, Machine configuration, and Start and stop sections of `docs/006-deployment.md`. Skip the `git clone` of this repository: you are in its checkout. Clone the repository of question 2 if question 7 asked for a new clone. With an existing profile, skip the `dsh superagent --from-default-profile` command, which would replace the profile and delete its `cordis.patch.yml`, and edit that file instead of replacing it.
-3. **Settings.** Save them through the Management API of `docs/006-deployment.md`, in this order: the `github` Source, the `feishu` Source if used, the `policy` block with the allowed lists (for Feishu, look up the chat ids with the bot's CLI first), and the `executor` block with a prepare command from the answer to question 7. Then save the prompts with the commit identity of question 8 and the auto-merge answer of question 9 in Delivery requirements. A save that returns `restarting: true` restarts dsh-superagent: wait until `scripts/dsh-superagent status` no longer exits 1 before the next request, and read the revisions again from `GET settings`.
-4. **Failures.** A refused save names the setup problem in its response body. Find it in the Troubleshooting table of `docs/006-deployment.md`, fix it, and continue. Ask the operator only for what you cannot fix yourself.
-
-## 5. Verify and hand over
-
-`scripts/dsh-superagent status` exits 0 with no setup problem. If you run in the operator's own DSH profile, create the hourly check of the Hourly check section of `docs/006-deployment.md` with your schedule tool; otherwise give the operator its prompt to schedule there. Then send one message, under 300 words:
-
-- The panel URL, and that the **Superagent** entry in the sidebar is where to look.
-- How to try it: from an account on the allowed list, comment `@<agent login> <request>` on an issue in the repository. A Ticket appears on the overview within about a minute.
-- Three rules for the operator, from the Responsibility section of `docs/000-philosophy.md`: start narrow, tune for less noise, own what the agent says.
-- Where to read more: the numbered documents in `docs/`, in order.
+For the concepts behind admission, Tickets, reports and the panel, read [docs/000-philosophy.md](docs/000-philosophy.md) through [docs/005-panel.md](docs/005-panel.md); [docs/007-architecture.md](docs/007-architecture.md) describes the implementation. [docs/006-deployment.md](docs/006-deployment.md) is retained for the earlier dedicated-profile deployment and for its detailed account/troubleshooting notes.

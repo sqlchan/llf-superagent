@@ -1,24 +1,57 @@
 # dsh-superagent
 
-> **Research prototype for reference only, not an official DeepSeek product.** This code grew out of our team's day-to-day development work, with much of the engineering done by coding agents. Treat it as research code, not production-ready software. It may still contain bugs, and its coding style and engineering practices may be inconsistent. Review and adapt it before using it in your own environment.
+> **Research prototype for reference only, not an official DeepSeek product.** This code grew out of a team's day-to-day development work, with much of the engineering done by coding agents. Treat it as research code, not production-ready software. Review and adapt it before using it in your own environment.
 >
-> We have adapted it for publication, so it is not identical to our internal version or the implementation described in *Exploring Super-agent Design: Towards a More Autonomous Agent System*. Some designs discussed in the article are directions for future development and are not implemented in this prototype.
+> This is the **native DeepSeek Harness 0.3 port** of the Superagent prototype. It runs as a normal DSH plugin, with a React panel in DSH's main area and managed DSH Sessions for its work. It needs no separate WSL service, dedicated DSH profile, iframe launcher, DSH 0.2 installation, or patched DSH packages.
 
-dsh-superagent is a proactive coding agent for one GitHub repository, packaged as a bundle for [DeepSeek Harness](https://www.deepseek.com/en/harness/). It listens to GitHub and, optionally, Feishu. When someone allowed asks the agent for work, it opens a work item, works on it in its own agent session and directory, and answers in the original conversation, for example with a pull request. A web panel shows what needs a person.
+dsh-superagent is a proactive coding agent for one GitHub repository, optionally also for Feishu chats. It listens for requests, applies a Policy that you write, turns authorized requests into Tickets, opens an isolated work directory for each Ticket, and works in its own DSH Session. When it is done it answers in the original conversation, for example with a pull request. A sidebar panel shows what needs a person.
 
 It is also a way of working with an agent: **take as little human attention as possible, and give as much value as possible.** An agent that can act for a whole team can also waste a whole team's attention, so it acts only when asked or when a rule the team wrote allows it, and speaks only when someone must act or can use a result. [docs/000-philosophy.md](docs/000-philosophy.md) explains the principle and what it asks of the operator.
 
-## Setup
+## Install in DSH 0.3
 
-Setup has many steps, so an agent does it with you. Ask your coding agent:
+Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, with the experimental plugin-market bundle available, and a model provider already configured in DSH. The plugin renders on the same machine as DSH; there is no server to start by hand.
 
-> Read SETUP.md in this repository and set up dsh-superagent with me.
+### From the plugin market
 
-It asks one short question at a time, shows the full plan once, and then installs and configures everything. [SETUP.md](SETUP.md) is what it follows.
+1. Open **Plugins** in DSH Desktop. Make sure the experimental plugin-market bundle is enabled if your profile does not show **Discover** yet; enable **Custom plugin indexes** if it is off.
+2. Under **Discover**, choose **Add index source** and add:
+
+   `https://raw.githubusercontent.com/sqlchan/dsh-superagent/main/market/index.json`
+
+3. Open the **Superagent** card and choose **Install**. Keep the source confirmation that DSH shows.
+4. A **Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
+
+This is the one-click route: the index points to a commit-pinned copy of this repository that includes the built plugin. No npm login is needed on the recipient's side.
+
+### From a package or this checkout
+
+From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `dsh-superagent-0.2.0.tgz` is a complete plugin package. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
+
+## First run
+
+Open **Superagent** in the sidebar. The **概览 / Overview** page reports what is still missing; configure it in its **设置 / Settings** pages:
+
+- **来源 / Sources**: your repository in `owner/name`, the GitHub CLI that runs as the agent's account, and optionally the Feishu bot's `lark-cli`, chats and direct-message behavior.
+- **评估 / Eval** and **策略 / Policy**: who may originate work, the admission table, rules, and whether proactive candidates are only recorded (`observe`) or may become Tickets (`auto`). The default is the safe `observe` mode.
+- **执行 / Execution**: the directory root and the prepare command used to create each Ticket's work directory, worker concurrency, and a worker model if it differs from the default.
+- **提示词 / Prompts**: the team prompt text that DSH Sessions follow.
+
+[SETUP.md](SETUP.md) is the complete operator checklist: GitHub and CLI accounts, allowed lists, checkout commands for Windows PowerShell and POSIX shells, Feishu, verification and day-to-day operation. Nothing in the plugin package holds credentials: your GitHub CLI login and Feishu configuration stay in the CLIs and files that you control.
+
+## What changed in the native port
+
+- One DSH plugin bundle, `dsh-superagent`: host services, worker and main-session presets, and the client panel all install and uninstall together. No process-wide PATH or git changes, no `iframe`, no cross-origin cookie patch.
+- The worker's CLI shims and isolated git configuration are applied only around managed shell tool calls, so other DSH Sessions in the same profile keep the host's environment.
+- Managed Sessions are created at their Ticket directories without adding every Ticket directory to your sidebar's Workspace list. Each Ticket's **打开 Session / Open Session** button opens its Session directly.
+- GitHub requests, Feishu requests (optional), the policy gate, Tickets, worker Sessions, prompts/skills, reports and the panel retain the original behaviour. Existing dedicated-profile data from earlier (DSH 0.2) deployments is not migrated automatically; keep it aside as a backup and configure the native plugin for your accounts.
+- Windows and POSIX are both supported for the plugin itself. On Windows the agent GitHub CLI should be an `.exe` (or a command on `PATH` that resolves to one); on POSIX a shell wrapper works as before. Feishu likewise needs a Windows-compatible `lark-cli` when DSH runs on Windows.
+
+The plugin stores its database, lock, worker shims and git configuration under `~/.dsh/state/superagent` by default. Set `stateDir` in the `dsh-superagent` configuration row to use another absolute directory, and back that directory up before upgrades.
 
 ## Documentation
 
-Read the numbered documents in order; each builds only on the ones before it.
+Read the numbered documents in order for the design; each builds only on the ones before it.
 
 - [000 Philosophy](docs/000-philosophy.md)
 - [001 Domain model](docs/001-domain.md)
@@ -26,14 +59,15 @@ Read the numbered documents in order; each builds only on the ones before it.
 - [003 Execution](docs/003-execution.md)
 - [004 Prompts](docs/004-prompts.md)
 - [005 Panel](docs/005-panel.md)
-- [006 Deployment](docs/006-deployment.md): manual setup, configuration, upgrades and troubleshooting
+- [006 Deployment](docs/006-deployment.md): legacy dedicated-profile deployment, reference and troubleshooting
 - [007 Architecture](docs/007-architecture.md)
 - [008 Cookbook](docs/008-cookbook.md): adding a Source
+- [Publishing](docs/PUBLISHING.md): index format, release checklist and market routes
 
 ## Development
 
-`pnpm check` runs the typecheck, the tests and the build.
+`pnpm check` runs the typecheck, the tests and the build. See `package.json` for the build and test scripts.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). This port retains the original prototype's MIT license and attribution; see the source repository and its notices.

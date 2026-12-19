@@ -1,5 +1,7 @@
 # 006 Deployment
 
+> **Legacy deployment guide (DSH 0.2 dedicated profile).** The current native DSH 0.3 plugin installs from the plugin market and is configured in the Superagent panel; start with the repository's `README.md` and `SETUP.md`. Keep this document for the earlier WSL/dedicated-profile deployment details, account notes and troubleshooting.
+
 Use this guide to install, configure and operate dsh-superagent. It covers accounts, startup checks, upgrades and troubleshooting, building on [001 Domain model](001-domain.md) through [005 Panel](005-panel.md).
 
 ## What runs

@@ -1026,7 +1026,9 @@ it('reports GitHub as failing only after the configured number of consecutive fa
   expect(githubKind.schema.parse({})).toEqual({ repository: '', cli: '', pollSeconds: 60, failuresBeforeError: 3, observeIssues: false,
     observePulls: false, observeComments: false, observeCi: false })
 })
-describe('feishu event consumer', () => {
+// The consumer's fake CLI is a POSIX shell script whose readiness, exit, warning and signal behavior this suite runs as a
+// real child process (`sh`, `exec sleep`, PIDs); Windows has no equivalent shell process model to exercise it.
+describe.runIf(process.platform !== 'win32')('feishu event consumer', () => {
   let dir: string
   let controller: AbortController
   let running: Promise<unknown> | undefined

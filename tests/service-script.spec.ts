@@ -6,7 +6,11 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it as baseIt } from 'vitest'
+
+// scripts/dsh-superagent is a POSIX/Python service control program: it invokes `python3`, `tmux`, `ps`, `kill -0` and
+// `/bin/sh` stubs and relies on POSIX PIDs and signals, so its suite runs only where those exist.
+const it = baseIt.runIf(process.platform !== 'win32')
 
 let root: string
 let server: Server | undefined

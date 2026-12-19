@@ -1,6 +1,6 @@
 /**
- * Deployment settings view shared between the panel Settings tab and the DSH Plugin Manager config page.
- * Edits host-level plugin configuration limits through DSH `ConfigForm` when writable.
+ * Deployment settings view shared between the panel Settings tab and the DSH 0.3 Plugin Manager config page.
+ * Edits host-level plugin configuration limits through DSH `ConfigForm` while the snapshot is ready and writable.
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -45,9 +45,10 @@ export function DeploymentPage({ setup, form, accounts: showAccounts }: { setup:
       return { revision: revision + 1, restarting: false }
     } })
   const accounts = setup.accounts
-  // Remote browsers (`memory` mode) are read-only; `unavailable` indicates `dsh-superagent` is still starting.
-  const readOnlyHint = !form ? t('deploymentNoForms') : snapshot?.mode === 'memory' ? t('deploymentReadOnly')
-    : snapshot?.status === 'loading' ? t('loading') : snapshot?.status === 'unavailable' ? t('deploymentUnavailable')
+  // DSH 0.3 reports read-only documents through `writable` (its `mode` field is gone); `unavailable` means the
+  // `dsh-superagent` namespace is not being served yet. A document that refuses writes is read-only either way.
+  const readOnlyHint = !form ? t('deploymentNoForms') : snapshot?.status === 'loading' ? t('loading')
+    : snapshot && !snapshot.writable ? t('deploymentReadOnly') : snapshot?.status === 'unavailable' ? t('deploymentUnavailable')
     : !editable ? t('deploymentReadOnly') : undefined
   const limit = (key: typeof MACHINE_LIMITS[number], label: string) => <Field label={label}>
     <Input type="number" min={LIMITS[key].min} max={LIMITS[key].max} step={1} value={draft.value[key]} disabled={!editable}

@@ -1,4 +1,4 @@
-/** Browser plugin entry point registering the sidebar icon, main management panel, and Plugin Manager config view. */
+/** Browser plugin entry point: DSH 0.3 native sidebar icon, main management panel, and Plugin Manager config view. */
 import { useCallback, useEffect, useRef } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -29,7 +29,7 @@ function HammerIcon({ size }: SidebarPanelIconOwnerProps) {
 
 /** Mounted panel wrapper; cancels any pending Session navigation when a new one starts or the panel unmounts. */
 function Mounted({ ctx, t }: { ctx: ClientContext; t: T }) {
-  const pending = useRef<AbortController>(undefined)
+  const pending = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { pending.current?.abort() }, [])
   const openSession = useCallback(async (id: string) => {
     pending.current?.abort()
@@ -50,31 +50,15 @@ export const inject = ['slots', 'locale', 'sessions', 'uiWorkspace', 'layout']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-superagent: dictionaries')
   const t = ctx.locale.bind(NS)
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: () => ({}) },
-    (props: { t: T }) => <Mounted ctx={ctx} t={props.t} />))
+  // `sidebar.panellist` and the keyed `main` slot share the panel id in DSH 0.3. Wait for the layout's
+  // main declaration, then register; `#superagent` is a plain deep link that selects the registered panel.
+  ctx.slots.inject('main', () => {
+    const dispose = ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: () => ({}) },
+      (props: { t: T }) => <Mounted ctx={ctx} t={props.t} />)
+    if (window.location.hash === '#superagent') ctx.layout.selectPanel(PANEL_ID)
+    return dispose
+  })
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 10, label: () => t('panel'), locale: NS }, HammerIcon))
   ctx.slots.inject('plugins.row.config', () => ctx.slots.register({ name: 'plugins.row.config', key: `${ENTRY}#${ENTRY}`, locale: NS },
     (props: PluginConfigViewProps & { t: T }) => <PluginConfig t={props.t} view={props.view} form={props.form} />))
-  // #superagent opens the panel in the standalone Web UI. #superagent-embed is the desktop
-  // launcher's iframe mode: also collapse the inner sidebar and report that the panel is ready.
-  ctx.effect(() => {
-    const hash = window.location.hash
-    const embedded = hash === '#superagent-embed'
-    if (hash !== '#superagent' && !embedded) return () => {}
-    let attempts = 0
-    const timer = window.setInterval(() => {
-      attempts += 1
-      try {
-        ctx.layout.selectPanel(PANEL_ID)
-        if (embedded) {
-          if (window.innerWidth >= 1024) ctx.layout.toggleSidebar()
-          if (window.parent !== window) window.parent.postMessage({ type: 'dsh-superagent-embedded-ready' }, '*')
-        }
-        window.clearInterval(timer)
-      } catch {
-        if (attempts >= 100) window.clearInterval(timer)
-      }
-    }, 50)
-    return () => window.clearInterval(timer)
-  }, 'dsh-superagent: select panel from URL hash')
 }

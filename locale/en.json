@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Superagent",
-    "description": "Watch one GitHub repository, turn authorized requests into Tickets, and execute each in its own DSH Session."
+    "description": "A proactive agent for one GitHub repository (and optionally Feishu), as a native DeepSeek Harness 0.3 plugin. Open Superagent from the sidebar to configure sources, policy and execution; authorized requests become Tickets executed in managed DSH Sessions. Requires your own GitHub CLI login and repository access."
   }
 }

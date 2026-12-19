@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Superagent",
-    "description": "监听单个 GitHub 仓库，把获授权的请求转为 Ticket，并在各自的 DSH 会话中执行。"
+    "description": "面向单个 GitHub 仓库（以及可选的飞书）的主动式智能体，作为 DeepSeek Harness 0.3 原生插件运行。从侧边栏打开 Superagent 配置来源、策略与执行；获授权的请求会成为工单，并在受管的 DSH 会话中执行。需要配置你自己的 GitHub CLI 登录与仓库权限。"
   }
 }

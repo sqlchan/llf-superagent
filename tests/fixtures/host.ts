@@ -20,6 +20,17 @@ import { testMachine } from './deployment.ts'
 
 export const MEMBER = 'ou_alice'
 export const CHAT = 'oc_team'
+export const WINDOWS = process.platform === 'win32'
+/** The argv a ticket's `prepare` command runs as: DshExecutor keeps `sh -c` on POSIX and uses PowerShell on Windows. */
+export const shellArgv = (command: string): string[] => WINDOWS
+  ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command]
+  : ['sh', '-c', command]
+/** Whether a subprocess argv is a worker shell command (a prepare command) rather than a CLI probe. */
+export const isShellArgv = (argv: readonly string[]): boolean => argv[0] === (WINDOWS ? 'powershell.exe' : 'sh')
+/** The argv-joined key by which a test answers one worker shell command. */
+export const shellAnswerKey = (command: string): string => shellArgv(command).join(' ')
+/** The file name of a worker command shim: `.cmd` batch files on Windows, extension-less scripts elsewhere. */
+export const shimName = (name: string): string => WINDOWS ? `${name}.cmd` : name
 
 /** Build a Feishu mention trigger from Alice in `oc_team`, using the digits in `id` as the timestamp offset in seconds. */
 export function feishu(id: string, text: string, overrides: Record<string, unknown> = {}): Trigger {
@@ -86,49 +97,63 @@ export function jobRegistry(owner: (sessionId: string) => FakeAgent | undefined 
 }
 
 /**
- * DSH's subagents as the Executor uses them. `spawn` starts a child of a Session, an agent while it lives, which a drain of
- * the Session's descendants refuses from then on; `settle` ends one, whose end wakes its idle parent or steers a running one
- * before a wait for the parent's children returns. Releasing or interrupting a child settles it; a drain of descendants
- * injects their ends. The catalog lists every child a Session had.
+ * DSH's subagents as the Executor uses them. `spawn` starts a child of a Session, an agent while it lives; `settle` ends one,
+ * whose end wakes its idle parent or steers a running one before a wait for the tree's work returns. `interrupt` stops the
+ * child's current work but keeps its Activation, as DSH 0.3 does. The catalog lists every descendant a Session had.
  */
 export function subagentRuntime(agents: Map<string, FakeAgent>) {
-  const children = new Map<string, { parent: string; live: boolean; settled: PromiseWithResolvers<void> }>()
-  const closed = new Set<string>()
-  const settle = (id: string, wake = true) => {
-    const child = children.get(id)
-    if (!child?.live) return
-    child.live = false
-    agents.delete(id)
+  type Child = { parent: string; live: boolean; working: boolean; idle: PromiseWithResolvers<void> }
+  const children = new Map<string, Child>()
+  /** Every descendant of `root`, breadth-first from its direct children. */
+  const treeOf = (root: string): string[] => {
+    const found: string[] = []
+    const visit = (parent: string) => { for (const [id, child] of children) if (child.parent === parent) { found.push(id); visit(id) } }
+    visit(root)
+    return found
+  }
+  const wakeParent = (child: Child, id: string, wake: boolean) => {
     const parent = agents.get(child.parent), ended = notice(`settled-${id}`, `Subagent ${id} settled`)
     if (!wake) parent?.inject(ended)
     else if (parent?.status === 'idle') parent.followup(ended)
     else parent?.steer(ended)
-    child.settled.resolve()
+  }
+  const settle = (id: string, wake = true) => {
+    const child = children.get(id)
+    if (!child?.live) return
+    child.live = false; child.working = false
+    agents.delete(id)
+    wakeParent(child, id, wake)
+    child.idle.resolve()
+  }
+  /** DSH 0.3 interrupt: stop the child's current turn and keep its Activation (and admission) alive. */
+  const interrupt = (id: string) => {
+    const child = children.get(id)
+    if (!child?.live || !child.working) return
+    child.working = false
+    const agent = agents.get(id)
+    if (agent) agent.status = 'idle'
+    wakeParent(child, id, true)
+    child.idle.resolve()
   }
   const service = {
-    waitForChildren: vi.fn(async (parent: { id: string }) => {
-      const live = [...children.values()].filter(child => child.parent === parent.id && child.live)
-      await Promise.all(live.map(child => child.settled.promise))
-      return live.length > 0
+    waitForTreeWork: vi.fn(async (root: { id: string }) => {
+      const working = treeOf(root.id).map(id => children.get(id)!).filter(child => child.working)
+      await Promise.all(working.map(child => child.idle.promise))
+      return working.length > 0
     }),
-    listChildren: vi.fn(async (id: string) => [...children].filter(([, child]) => child.parent === id).map(([childId]) => ({ id: childId }))),
-    drainChildren: vi.fn(async (_parent: { id: string }, ids: readonly string[]) => { for (const id of ids) settle(id) }),
+    listDescendants: vi.fn(async (id: string) => treeOf(id).map(childId => ({ id: childId }))),
     drainDescendants: vi.fn(async (parents: readonly { id: string }[]) => {
-      for (const parent of parents) {
-        closed.add(parent.id)
-        for (const [id, child] of children) if (child.parent === parent.id) settle(id, false)
-      }
+      for (const parent of parents) for (const id of treeOf(parent.id)) settle(id, false)
     }),
-    interrupt: vi.fn((id: string) => { settle(id) }),
+    interrupt: vi.fn((id: string, _authority?: unknown) => { interrupt(id) }),
   }
   const spawn = (parent: string) => {
-    if (closed.has(parent)) throw new Error('DRAINING: the Session admits no new subagents')
     const id = `child-${children.size + 1}`
-    children.set(id, { parent, live: true, settled: Promise.withResolvers<void>() })
+    children.set(id, { parent, live: true, working: true, idle: Promise.withResolvers<void>() })
     agents.set(id, { id, status: 'running', session: { header: { parentSession: parent } } } as never)
     return id
   }
-  return { service, settle, spawn, live: (id: string) => !!children.get(id)?.live }
+  return { service, settle, spawn, live: (id: string) => !!children.get(id)?.live, working: (id: string) => !!children.get(id)?.working }
 }
 
 /** @param seed - writes to the database before the Runtime opens it, such as records an earlier version stored. */
@@ -150,14 +175,14 @@ export async function startRuntime(seed?: (store: Store) => void) {
     ['git config -z --show-origin --get-all credential.https://github.com.helper']: `file:${workerGitConfig(directory)}\0${credentialHelper(AGENT)}\0`,
     [scoped]: `global\0credential.helper\n\0global\0credential.https://github.com.helper\n${credentialHelper(AGENT)}\0`,
   }
-  /** A prepare command (`sh -c`) waits for this while it is set. */
+  /** A prepare command waits for this while it is set. */
   const hooks: { prepare?: Promise<void> } = {}
   const subprocess = { spawn: vi.fn((spec: { argv: readonly string[] }) => {
     const argv = [...spec.argv]
     while (argv[0] === 'env' || /^[A-Z_]+=/.test(argv[0] ?? '')) argv.shift()
     const reader = (text: string) => ({ readFrom: () => ({ text, nextOffset: text.length, lossy: false }) })
     const exited = { exitCode: 0, signal: null }
-    const done = argv[0] === 'sh' && hooks.prepare ? hooks.prepare.then(() => exited) : Promise.resolve(exited)
+    const done = isShellArgv(argv) && hooks.prepare ? hooks.prepare.then(() => exited) : Promise.resolve(exited)
     return { done, collected: { stdout: reader(answers[argv.join(' ')] ?? ''), stderr: reader('') } }
   }) }
   const agents = new Map<string, FakeAgent>()
@@ -233,14 +258,18 @@ export async function startRuntime(seed?: (store: Store) => void) {
     prompt: vi.fn(() => { throw new Error('Plugin delivery must not use user RPC') }),
     inspect: vi.fn(async () => ({ events: [] })),
   }
-  const reader = { read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} }
+  const reader = { read: async () => ({ events: [] }), close: vi.fn(async () => {}), [Symbol.asyncDispose]: async () => {} }
   const persistence = { flush: vi.fn(async () => {}), open: vi.fn(async () => reader) }
-  const webServer = { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }
+  const webServer = { host: '127.0.0.1', port: 3082, getOrigin: () => 'http://127.0.0.1:3082',
+    register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }
+  const modelController = { catalog: vi.fn(async (): Promise<{ default: { provider: string; model: string }; routableProviders: string[];
+    groups: { id: string; name: string; models: { id: string; name: string }[] }[]; failures: unknown[] }> =>
+    ({ default: { provider: 'fixture', model: 'fixture' }, routableProviders: ['fixture'], groups: [], failures: [] })) }
   const jobs = jobRegistry(id => agents.get(id))
   const subagents = subagentRuntime(agents)
   const services = { agents, llm: { resolveCallConfig: vi.fn(async (value: unknown) => value) }, sessionController: controller,
     sessionPersistence: persistence, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer,
-    jobs: jobs.service, subagents: subagents.service }
+    modelController, jobs: jobs.service, subagents: subagents.service }
   const ctx = new Context()
   for (const [name, service] of Object.entries(services)) ctx.reflect.provide(name, service)
   for (const cli of [AGENT, BOT]) writeFileSync(cli, '#!/bin/sh\n', { mode: 0o755 })
@@ -293,7 +322,7 @@ export async function startRuntime(seed?: (store: Store) => void) {
   const step = (sessionId: string) => { steps.get(sessionId)!() }
   /** A step of the worker claims what waits for it, and is cut off before the Session took it. */
   const claim = (sessionId: string) => { claims.get(sessionId)!() }
-  return { runtime, ctx, directory, agents, tools, deliveries, relays, candidates, runTool, route, acceptedTicket, api, controller, subprocess, hooks, resolveDefault, stop,
+  return { runtime, ctx, directory, agents, tools, deliveries, relays, candidates, runTool, route, acceptedTicket, api, controller, modelController, persistence, subprocess, hooks, resolveDefault, stop,
     jobs, subagents, step, claim }
 }
 export type Host = Awaited<ReturnType<typeof startRuntime>>
