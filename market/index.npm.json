@@ -26,14 +26,14 @@
         "zh": "Superagent"
       },
       "description": {
-        "en": "Watch one GitHub repository, turn authorized requests into Tickets, and execute each in its own DSH Session.",
-        "zh": "监听单个 GitHub 仓库，把获授权的请求转为 Ticket，并在各自的 DSH 会话中执行。"
+        "en": "Watch one GitHub repository (and optionally Feishu), turn authorized requests into Tickets, and execute each in its own managed DSH Session. Native DSH 0.3 plugin with a sidebar panel and no separate service.",
+        "zh": "监听单个 GitHub 仓库（以及可选的飞书），把获授权的请求转为 Ticket，并在受管的 DSH 会话中执行。DSH 0.3 原生插件，自带侧边栏面板，无需独立服务。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2IiBmaWxsPSJub25lIj4KICA8cGF0aCBkPSJNOC41IDhoMTQuMjVsNC43NSAyLjR2NC4zNUwyMi43NSAxN0g4LjVBMS43NSAxLjc1IDAgMCAxIDYuNzUgMTUuMjVWOS43NUExLjc1IDEuNzUgMCAwIDEgOC41IDhaIiBmaWxsPSIjMkY2MkM0Ii8+CiAgPHBhdGggZD0iTTE0LjI1IDE3djcuNzVhMy43NSAzLjc1IDAgMCAwIDcuNSAwVjE3IiBzdHJva2U9IiMyRjYyQzQiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8cGF0aCBkPSJNMTQuMjUgMjIuMjVoNy41IiBzdHJva2U9IiMyRjYyQzQiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==",
-      "author": "DeepSeek Harness Team",
-      "homepage": "https://github.com/OWNER/dsh-superagent#readme",
+      "author": "sqlchan",
+      "homepage": "https://github.com/sqlchan/dsh-superagent#readme",
       "repository": {
-        "url": "https://github.com/OWNER/dsh-superagent"
+        "url": "https://github.com/sqlchan/dsh-superagent"
       },
       "metadata": {
         "category": "workflow",
@@ -50,7 +50,7 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1797638400,
+          "publishTimestamp": 1797665023,
           "source": {
             "type": "npm"
           },
