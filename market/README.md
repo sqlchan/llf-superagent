@@ -11,7 +11,8 @@ this repository and points to a commit-pinned Git install of `dsh-superagent`:
    profile does not show it) and enable **Custom plugin indexes**.
 2. Choose **Add index source** and paste the raw URL above.
 3. Open the **Superagent** card and choose **Install**; keep the exact source confirmation DSH displays.
-4. Open **Superagent** in the sidebar and follow `SETUP.md`.
+4. Open **Plugins → 已安装 → Superagent** and switch on **启用 Superagent** (market installs start disabled by design).
+5. Open **Superagent** in the sidebar and follow `SETUP.md`.
 
 The index contains a display title, description, author, homepage, repository, inline SVG icon and one
 version entry (`0.2.0`). The version's `source` is a Git URL plus the 40-hex release commit, which includes

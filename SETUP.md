@@ -4,7 +4,7 @@ This is the operator checklist for the native Superagent plugin. It installs int
 
 ## 1. Install
 
-Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installation, refresh or reopen DSH if the new sidebar entry does not appear, and open **Superagent**.
+Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installing from Discover, open **Plugins → 已安装 → Superagent** and switch on **启用 Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all five rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **Superagent**.
 
 The panel reports what is still missing. Everything below is edited in **Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
 

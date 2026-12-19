@@ -17,7 +17,9 @@ index is one step later so the index can name its release commit. The
    `https://raw.githubusercontent.com/sqlchan/dsh-superagent/main/market/index.json`
 
 3. Open the **Superagent** card, choose **Install**, and keep the exact source confirmation DSH shows.
-4. Open **Superagent** in the sidebar and follow `SETUP.md`.
+4. Open **Plugins → 已安装 → Superagent** and switch on **启用 Superagent** — DSH installs market
+   bundles disabled by design; the switch should turn all five plugin rows on.
+5. Open **Superagent** in the sidebar and follow `SETUP.md`.
 
 This is the one-click route. It needs no npm account, no separate DSH profile, no WSL service and no local
 build. The index entry points at a commit-pinned Git copy of this repository that includes the built

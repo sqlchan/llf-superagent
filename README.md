@@ -20,7 +20,8 @@ Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, 
    `https://raw.githubusercontent.com/sqlchan/dsh-superagent/main/market/index.json`
 
 3. Open the **Superagent** card and choose **Install**. Keep the source confirmation that DSH shows.
-4. A **Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
+4. DSH installs market bundles disabled for safety. Open **Plugins → 已安装 / Installed → Superagent** and switch on **启用 Superagent / Enable Superagent**. All five plugin rows (the host, GitHub and Feishu watchers, and the two agent presets) should show as running.
+5. A **Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
 
 This is the one-click route: the index points to a commit-pinned copy of this repository that includes the built plugin. No npm login is needed on the recipient's side.
 
