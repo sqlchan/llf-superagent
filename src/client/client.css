@@ -38,6 +38,8 @@
 .dt-open-wrap { white-space: normal; }
 .dt-open:focus-visible::after { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dt-row-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-caption); overflow-wrap: anywhere; }
+.dt-decision-reason { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.dt-decision-copy { position: relative; z-index: 1; margin-left: 6px; padding: 2px; border-radius: 4px; vertical-align: middle; }
 .dt-row-quote { font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* Transparent block borders preserve vertical spacing when line clamping clips padding. */
@@ -48,7 +50,7 @@
 .dt-row-buttons { position: relative; z-index: 1; gap: 8px; margin-top: 4px; }
 .dt-row-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; font-size: 13px; line-height: 20px; }
 .dt-decision-replies { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 2px; }
-.dt-reply-toggle { font-size: 12px; line-height: 18px; }
+.dt-ticket-body .dt-reply-toggle { font-size: 14px; line-height: 20px; }
 .dt-reply-list { list-style: none; width: 100%; box-sizing: border-box; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dt-reply-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--dsw-alias-border-l3); border-radius: 6px; background: var(--dsw-alias-interactive-bg-hover); }
 .dt-dot { flex: none; margin-top: 5px; }

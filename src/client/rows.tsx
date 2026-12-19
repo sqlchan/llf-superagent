@@ -4,7 +4,7 @@ import type { DecisionRow, ThreadFacts, ThreadRow, TicketRow } from './api.ts'
 import { Icon, Tag } from './controls.tsx'
 import { decisionMark, threadMark, ticketMark } from './marks.ts'
 import { usePanel } from './provider.tsx'
-import { actorName, localized, readableMarkers, reasonLabel, valueLabel } from './text.ts'
+import { actorName, errorText, localized, readableMarkers, reasonLabel, valueLabel } from './text.ts'
 import { ActionLink, ConfirmButton, LabelValue, SessionButton, StageMark, When } from './widgets.tsx'
 
 export function TicketLine({ ticket, question, onChanged, context }: {
@@ -76,7 +76,7 @@ export function ThreadLine({ thread, ticketId, context }: { thread: ThreadRow; t
 }
 
 export function DecisionLine({ decision }: { decision: DecisionRow }) {
-  const { t, navigate } = usePanel()
+  const { t, navigate, notify } = usePanel()
   const [repliesOpen, setRepliesOpen] = useState(false)
   const matched = decision.rules.filter(rule => rule.matched).map(rule => rule.name)
   const mark = decisionMark(t, decision.outcome)
@@ -93,8 +93,12 @@ export function DecisionLine({ decision }: { decision: DecisionRow }) {
         </button>
       </div>
       <div className="dt-row-quote dt-line">{preview}</div>
-      <div className="dt-row-meta dt-line">
-        {reason && <span className="dt-line-text">{reason}</span>}
+      <div className="dt-row-meta">
+        {reason && <span className="dt-decision-reason">{reason}
+          <button type="button" className="dt-textlink dt-icon-link dt-decision-copy" aria-label={t('copyReason')} title={t('copyReason')} onClick={() => {
+            void navigator.clipboard.writeText(reason).then(() => notify(t('copied')), error => notify(errorText(error)))
+          }}><Icon name="copy" size={13} /></button>
+        </span>}
         {matched.length > 0 && <LabelValue label={t('ruleLabel')} value={matched.join(t('listSeparator'))} />}
         <When at={decision.at} />
       </div>

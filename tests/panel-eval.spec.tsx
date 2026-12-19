@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Eval status and settings.
 import { act } from 'react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { en, zh } from '../src/client/locales.ts'
 import { usePanel, mount, remount, settle, all, find, tab, click, type, text, field, at } from './fixtures/panel.tsx'
 import { server } from './fixtures/panel-server.ts'
@@ -29,6 +29,30 @@ it('expands the complete outbound reply of a Decision with its delivery status a
   await click(all('button').find(button => button.textContent === zh.repliesHide)!)
   expect(text()).not.toContain(fullReply)
   expect(all('.dt-reply-item')).toHaveLength(0)
+})
+
+it('shows the complete Decision reason in a wrapping line instead of clipping it with an ellipsis', async () => {
+  const explanation = 'This explanation is intentionally long so the whole sentence must wrap across multiple lines rather than end in an ellipsis. '
+    + 'It includes the final clause that was previously hidden from the Eval log.'
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  server.decisions = [{
+    id: 'd-long-reason', kind: 'ignore', outcome: 'ignore', strength: 'inferred', ticketId: undefined, thread: 'feishu:oc_1:om_root',
+    reason: [{ code: 'ignoredFromCard' }, { code: 'said', values: { text: explanation } }], at: '2026-12-19T11:49:30.451Z',
+    triggerIds: ['e-long'], rules: [], preview: '你是什么模型？', ticketTitle: undefined, replies: [],
+  }]
+  at({ page: 'eval', query: { filter: 'all' } })
+  await mount()
+  const reason = document.querySelector('.dt-decision-reason')!
+  expect(reason.firstChild?.textContent).toBe(`${zh['reason.ignoredFromCard']}；${explanation}`)
+  expect(reason.closest('.dt-line')).toBeNull()
+  expect(text()).toContain('that was previously hidden from the Eval log.')
+  const copy = find(zh.copyReason)
+  expect(copy.textContent).toBe('')
+  expect(copy.getAttribute('title')).toBe(zh.copyReason)
+  await click(copy)
+  expect(writeText).toHaveBeenCalledWith(`${zh['reason.ignoredFromCard']}；${explanation}`)
+  expect(document.querySelector('.dt-toast')?.textContent).toBe(zh.copied)
 })
 
 it('opens the Decisions under Policy from the flow line with their reasons, Decisions that start work first, filterable by kind',

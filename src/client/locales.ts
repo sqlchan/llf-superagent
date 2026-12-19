@@ -32,6 +32,7 @@ const TEXT = {
   'replyStatus.pending': ['待发送', 'Pending'],
   'replyStatus.sent': ['已发送', 'Sent'],
   'replyStatus.dropped': ['未送达', 'Not delivered'],
+  copyReason: ['复制理由', 'Copy reason'],
   'strength.explicit': ['明确', 'Explicit'],
   'strength.inferred': ['推断', 'Inferred'],
   'mode.off': ['关闭', 'Off'],
