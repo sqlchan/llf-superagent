@@ -7,9 +7,9 @@ import { SettingsSchema } from '../src/policy.ts'
 import { SourceRegistry } from '../src/sources/registry.ts'
 import { feishuKind } from '../src/sources/feishu.ts'
 import { githubKind } from '../src/sources/github.ts'
-import { snapshot, threadSummary, ticketSummary, triggerView } from '../src/app/views/records.ts'
+import { decisionView, snapshot, threadSummary, ticketSummary, triggerView } from '../src/app/views/records.ts'
 import { basisFacts, ticketDetail } from '../src/app/views/tickets.ts'
-import { threadDetail } from '../src/app/views/threads.ts'
+import { decisionList, threadDetail } from '../src/app/views/threads.ts'
 import { droppedReplies, sourcesStatus } from '../src/app/views/sources.ts'
 import { overview } from '../src/app/views/overview.ts'
 import { markdown, plain } from '../src/app/views/text.ts'
@@ -19,7 +19,7 @@ import { feishuLink } from '../src/sources/feishu-channel.ts'
 import { feishuChannel, feishuTriggerId } from '../src/sources/feishu-trigger.ts'
 import { githubLink } from '../src/sources/github-channel.ts'
 import { githubChannel } from '../src/sources/github-trigger.ts'
-import { followupOwners, type ChannelRef } from '../src/core/index.ts'
+import { followupOwners, key, type ChannelRef } from '../src/core/index.ts'
 
 let directory: string
 let store: Store
@@ -34,6 +34,47 @@ const drop = (id: string, channel: ChannelRef, ticketId?: string) => {
   store.receipts.add(message)
   store.receipts.settle(message, 'channelGone')
 }
+
+it('shows the outbound messages of each Decision, including full direct answers and Ticket delivery states', () => {
+  const host = views()
+  const channel = feishuChannel('oc_1', 'om_q1')
+  store.triggers.save(message('q1', { source: 'feishu', id: 'ou_alice' }))
+  const directText = '这是完整的直接回复，\n包含第二行。'
+  const direct = { id: key('reply', 'q1', directText), channel, text: directText, kind: 'reply' as const }
+  store.receipts.add(direct)
+  const queuedAt = store.receipts.get(direct.id)!.queuedAt
+  expect(queuedAt).toEqual(expect.any(String))
+  store.receipts.settle(direct, 'sent')
+  const sentAt = store.receipts.get(direct.id)!.sentAt
+  expect(sentAt).toEqual(expect.any(String))
+  const ignored = { id: 'd1', evalId: 'ev1', threadKey: 'feishu:oc_1:om_root', triggerIds: ['q1'], policyVersion: 'v', at,
+    kind: 'ignore' as const, reason: [{ code: 'said' as const, values: { text: 'Answered directly.' } }], strength: 'inferred' as const }
+  store.decisions.save(ignored)
+  // A receipt for another Trigger is not attached to this Decision.
+  store.receipts.add({ id: 'other-reply', channel, text: '另一条回复', kind: 'reply' })
+  expect(decisionView(snapshot(host), ignored).replies).toEqual([{ id: direct.id, kind: 'reply', text: directText, status: 'sent',
+    queuedAt, sentAt }])
+
+  const accepted = { ...ignored, id: 'd2', triggerIds: ['q2'], kind: 'accept' as const, ticketId: 't1' }
+  store.decisions.save(accepted)
+  const ack = { id: 'ack-q2', channel, text: '收到。', kind: 'acknowledgement' as const, ticketId: 't1' }
+  const dropped = { id: 'notice-t1', channel, text: '工单已关闭。', kind: 'notice' as const, ticketId: 't1' }
+  const pending = { id: 'pending-t1', channel, text: '仍在处理中。', kind: 'reply' as const, ticketId: 't1' }
+  for (const receipt of [ack, dropped, pending]) store.receipts.add(receipt)
+  store.receipts.settle(ack, 'sent')
+  store.receipts.settle(dropped, 'channelGone')
+  // Another Ticket's messages do not appear.
+  const other = { id: 'other-ticket', channel, text: '其他工单', kind: 'reply' as const, ticketId: 't2' }
+  store.receipts.add(other)
+  const page = decisionList(host, [], 0, 10)
+  const replies = page.items.find(item => item.id === 'd2')!.replies
+  expect(replies.map(reply => [reply.kind, reply.text, reply.status])).toEqual([
+    ['acknowledgement', '收到。', 'sent'], ['notice', '工单已关闭。', 'dropped'], ['reply', '仍在处理中。', 'pending']])
+  expect(replies[0]).toMatchObject({ sentAt: expect.any(String) })
+  expect(replies[1]).toMatchObject({ dropped: { at: expect.any(String), reason: 'channelGone' } })
+  expect(replies[2]).toMatchObject({ queuedAt: expect.any(String) })
+  expect(replies[2]).not.toHaveProperty('sentAt')
+})
 
 it('names the Thread of each dropped message: the one of the Trigger its Channel answers, or the Channel\'s own', () => {
   // A Feishu Channel names its chat; the message it answers belongs to the Thread of the topic's root message.

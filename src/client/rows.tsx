@@ -77,6 +77,7 @@ export function ThreadLine({ thread, ticketId, context }: { thread: ThreadRow; t
 
 export function DecisionLine({ decision }: { decision: DecisionRow }) {
   const { t, navigate } = usePanel()
+  const [repliesOpen, setRepliesOpen] = useState(false)
   const matched = decision.rules.filter(rule => rule.matched).map(rule => rule.name)
   const mark = decisionMark(t, decision.outcome)
   const preview = readableMarkers(t, decision.preview)
@@ -97,6 +98,26 @@ export function DecisionLine({ decision }: { decision: DecisionRow }) {
         {matched.length > 0 && <LabelValue label={t('ruleLabel')} value={matched.join(t('listSeparator'))} />}
         <When at={decision.at} />
       </div>
+      {decision.replies.length > 0 && <div className="dt-decision-replies">
+        <button type="button" className="dt-textlink dt-icon-link dt-reply-toggle" aria-expanded={repliesOpen}
+          onClick={() => setRepliesOpen(!repliesOpen)}>
+          <Icon name="message" size={13} />{repliesOpen ? t('repliesHide') : t('repliesShow', { count: decision.replies.length })}
+        </button>
+        {repliesOpen && <ul className="dt-reply-list">{decision.replies.map(reply => {
+          const at = reply.sentAt ?? reply.dropped?.at ?? reply.queuedAt
+          return <li key={reply.id} className="dt-reply-item">
+            <div className="dt-row-meta">
+              <Tag tone={reply.status === 'sent' ? 'success' : reply.status === 'dropped' ? 'danger' : 'info'}>
+                {t(`replyStatus.${reply.status}`)}
+              </Tag>
+              <span>{t(`replyKind.${reply.kind}`)}</span>
+              {at && <When at={at} />}
+              {reply.dropped && <span>{t(`reason.${reply.dropped.reason}`)}</span>}
+            </div>
+            <p className="dt-event-text">{reply.text}</p>
+          </li>
+        })}</ul>}
+      </div>}
     </div>
   </li>
 }

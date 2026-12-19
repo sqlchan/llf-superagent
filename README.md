@@ -38,7 +38,7 @@ From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the result
 Open **LLF Superagent** in the sidebar. The **概览 / Overview** page reports what is still missing; configure it in its **设置 / Settings** pages:
 
 - **来源 / Sources**: your repository in `owner/name`, the GitHub CLI that runs as the agent's account, and optionally the Feishu bot's `lark-cli`, chats and direct-message behavior.
-- **评估 / Eval** and **策略 / Policy**: who may originate work, the admission table, rules, and whether proactive candidates are only recorded (`observe`) or may become Tickets (`auto`). The default is the safe `observe` mode.
+- **评估 / Eval** and **策略 / Policy**: who may originate work, the admission table, rules, and whether proactive candidates are only recorded (`observe`) or may become Tickets (`auto`). The default is the safe `observe` mode. In the Eval log, a Decision with outbound messages can expand its complete replies, delivery statuses and recorded times.
 - **执行 / Execution**: the directory root and the prepare command used to create each Ticket's work directory, worker concurrency, and a worker model if it differs from the default.
 - **提示词 / Prompts**: the team prompt text that DSH Sessions follow.
 

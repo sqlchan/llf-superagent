@@ -3,10 +3,34 @@
 import { act } from 'react'
 import { expect, it } from 'vitest'
 import { en, zh } from '../src/client/locales.ts'
-import { usePanel, mount, remount, settle, all, find, tab, click, type, text, field } from './fixtures/panel.tsx'
+import { usePanel, mount, remount, settle, all, find, tab, click, type, text, field, at } from './fixtures/panel.tsx'
 import { server } from './fixtures/panel-server.ts'
 
 usePanel()
+it('expands the complete outbound reply of a Decision with its delivery status and time', async () => {
+  const fullReply = '我使用的是 DeepSeek 的 deepseek-flash 模型。\n\n这是完整回复，不在评估列表中截断。'
+  server.decisions = [{
+    id: 'd-reply', kind: 'ignore', outcome: 'ignore', strength: 'inferred', ticketId: undefined, thread: 'feishu:oc_1:om_root',
+    reason: [{ code: 'said', values: { text: 'Plain chat question; answered directly.' } }], at: '2026-12-19T11:49:30.451Z',
+    triggerIds: ['e-reply'], rules: [], preview: '你是什么模型？', ticketTitle: undefined, replies: [{
+      id: 'reply-1', kind: 'reply', text: fullReply, status: 'sent', queuedAt: '2026-12-19T11:49:31.000Z', sentAt: '2026-12-19T11:49:32.000Z',
+    }],
+  }]
+  at({ page: 'eval', query: { filter: 'all' } })
+  await mount()
+  expect(text()).toContain('你是什么模型？')
+  expect(text()).not.toContain(fullReply)
+  await click(all('button').find(button => button.textContent === '查看回复（1）')!)
+  expect(text()).toContain(fullReply)
+  expect(text()).toContain(zh['replyStatus.sent'])
+  expect(text()).toContain(zh['replyKind.reply'])
+  expect(document.querySelector('.dt-reply-item time')?.getAttribute('datetime')).toBe('2026-12-19T11:49:32.000Z')
+  expect(all('button').find(button => button.textContent === zh.repliesHide)?.getAttribute('aria-expanded')).toBe('true')
+  await click(all('button').find(button => button.textContent === zh.repliesHide)!)
+  expect(text()).not.toContain(fullReply)
+  expect(all('.dt-reply-item')).toHaveLength(0)
+})
+
 it('opens the Decisions under Policy from the flow line with their reasons, Decisions that start work first, filterable by kind',
   async () => {
   await mount()

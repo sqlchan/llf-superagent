@@ -1,12 +1,12 @@
 /** Shared view projections for triggers, tickets, threads, decisions, and channel links. */
 import { z } from 'zod'
-import { canRetry, followupOwners, latestReport, liveTicket, settled, threadKey, ticketStage, type ActorRef, type ChannelRef, type Decision,
+import { canRetry, followupOwners, key, latestReport, liveTicket, settled, threadKey, ticketStage, type ActorRef, type ChannelRef, type Decision,
   type DecisionKind, type Thread, type ThreadFacts, type Ticket, type TicketStage, type Trigger } from '../../core/index.ts'
 import { allowedSender, listedBot } from '../../policy.ts'
 import type { ChannelLink, Localized } from '../../sources/kind.ts'
 import type { SourceRegistry } from '../../sources/registry.ts'
 import { workerSessionId } from '../../executor/dsh.ts'
-import type { Store } from '../store.ts'
+import type { Receipt, Store } from '../store.ts'
 import { attribute, markdown, plain, preview, readable } from './text.ts'
 
 export type LinkTarget = (channel: ChannelRef) => ChannelLink
@@ -18,6 +18,9 @@ export const newestFirst = (a: Ticket, b: Ticket) => b.updatedAt.localeCompare(a
 
 /** Sender projection for the UI; automated notices have an empty `id` and no `name`. */
 export interface ActorView { source: string; id: string; name?: Localized }
+/** An outbound Channel message shown with the Decision it belongs to; older receipts have no recorded queued or sent time. */
+export interface DecisionReplyView { id: string; kind: Receipt['kind']; text: string; status: Receipt['status']; queuedAt?: string; sentAt?: string;
+  dropped?: NonNullable<Receipt['dropped']> }
 /** The tickets whose worker decides a person's follow-up (see `followupOwners`). */
 export type Owners = (trigger: Trigger) => string[]
 /**
@@ -42,6 +45,8 @@ export interface Snapshot extends ViewHost {
   actor(actor: ActorRef, human?: boolean): ActorView
   /** The owners of follow-ups (see `ownersOf`). */
   owners: Owners
+  /** Outbound messages belonging to a Decision: its Ticket's messages, or direct answers whose reply ID is derived from the Trigger. */
+  repliesOf(decision: Pick<Decision, 'triggerIds' | 'ticketId'>): DecisionReplyView[]
 }
 export function snapshot(host: ViewHost): Snapshot {
   const { store, sources } = host
@@ -64,7 +69,16 @@ export function snapshot(host: ViewHost): Snapshot {
     const unnamed = sources.kind(source)?.policy?.unnamed
     return { source, id, name: unnamed ? human === false ? unnamed.bot : unnamed.person : named(id) }
   }
-  return { ...host, threadsOf, rule: id => ({ id, name: rules.get(id) ?? id }), actor, owners: ownersOf(store) }
+  let receipts: Receipt[] | undefined
+  const repliesOf = (decision: Pick<Decision, 'triggerIds' | 'ticketId'>): DecisionReplyView[] => {
+    const all = receipts ??= store.receipts.all()
+    const own = decision.ticketId ? all.filter(receipt => receipt.ticketId === decision.ticketId)
+      : all.filter(receipt => receipt.kind === 'reply' && !receipt.ticketId
+        && decision.triggerIds.some(id => receipt.id === key('reply', id, receipt.text)))
+    return own.map(({ id, kind, text, status, queuedAt, sentAt, dropped }) => ({ id, kind, text, status,
+      ...queuedAt ? { queuedAt } : {}, ...sentAt ? { sentAt } : {}, ...dropped ? { dropped } : {} }))
+  }
+  return { ...host, threadsOf, rule: id => ({ id, name: rules.get(id) ?? id }), actor, owners: ownersOf(store), repliesOf }
 }
 
 /**
@@ -202,6 +216,7 @@ export function decisionView(view: Snapshot, decision: Decision) {
   const judged = audit.rule_assessments ?? audit.matches?.map(match => ({ ...match, matched: true })) ?? []
   return { id: decision.id, kind: decision.kind, outcome: outcomeOf(decision), reason: decision.reason, at: decision.at,
     strength: decision.strength, ticketId: decision.ticketId, triggerIds: decision.triggerIds, thread: decision.threadKey,
+    replies: view.repliesOf(decision),
     rules: judged.map(rule => ({ ...view.rule(rule.rule_id), matched: rule.matched, reason: rule.reason })),
     ...audit.direction ? { direction: audit.direction } : {},
     ...thread ? { threadTitle: threadTitle(store, thread) } : {}, preview: texts.join(' / '),
