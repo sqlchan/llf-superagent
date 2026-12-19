@@ -46,7 +46,7 @@ export function DeploymentPage({ setup, form, accounts: showAccounts }: { setup:
     } })
   const accounts = setup.accounts
   // DSH 0.3 reports read-only documents through `writable` (its `mode` field is gone); `unavailable` means the
-  // `dsh-superagent` namespace is not being served yet. A document that refuses writes is read-only either way.
+  // `llf-superagent` namespace is not being served yet. A document that refuses writes is read-only either way.
   const readOnlyHint = !form ? t('deploymentNoForms') : snapshot?.status === 'loading' ? t('loading')
     : snapshot && !snapshot.writable ? t('deploymentReadOnly') : snapshot?.status === 'unavailable' ? t('deploymentUnavailable')
     : !editable ? t('deploymentReadOnly') : undefined

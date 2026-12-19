@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Superagent",
-    "description": "A proactive agent for one GitHub repository (and optionally Feishu), as a native DeepSeek Harness 0.3 plugin. Open Superagent from the sidebar to configure sources, policy and execution; authorized requests become Tickets executed in managed DSH Sessions. Requires your own GitHub CLI login and repository access."
+    "title": "LLF Superagent",
+    "description": "A proactive agent for one GitHub repository (and optionally Feishu), as a native DeepSeek Harness 0.3 plugin. Open LLF Superagent from the sidebar to configure sources, policy and execution; authorized requests become Tickets executed in managed DSH Sessions. Requires your own GitHub CLI login and repository access."
   }
 }

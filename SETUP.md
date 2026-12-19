@@ -1,12 +1,12 @@
 # Native DSH 0.3 setup
 
-This is the operator checklist for the native Superagent plugin. It installs into the DSH profile you already use; there is no separate Web service, WSL distribution, dedicated profile or iframe. A coding agent can carry out the steps with you, but never ask for a password, token or app secret in chat: those belong in the CLIs' own login/secret prompts.
+This is the operator checklist for the native LLF Superagent plugin. It installs into the DSH profile you already use; there is no separate Web service, WSL distribution, dedicated profile or iframe. A coding agent can carry out the steps with you, but never ask for a password, token or app secret in chat: those belong in the CLIs' own login/secret prompts.
 
 ## 1. Install
 
-Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installing from Discover, open **Plugins → 已安装 → Superagent** and switch on **启用 Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all five rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **Superagent**.
+Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installing from Discover, open **Plugins → 已安装 → LLF Superagent** and switch on **启用 LLF Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all five rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **LLF Superagent**.
 
-The panel reports what is still missing. Everything below is edited in **Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
+The panel reports what is still missing. Everything below is edited in **LLF Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
 
 ## 2. GitHub account and repository
 
@@ -24,7 +24,7 @@ Go to **设置 → 策略 / Policy**.
 
 - Add each GitHub login that may initiate work to the GitHub **allowed** list. Start narrow: only the people or bot accounts that should be able to spend your model budget and write to the repository.
 - The GitHub **admission** table decides whether an allowed-but-not-mentioning request, an unlisted mention, or an unlisted unaddressed event is ignored, inferred, or handled explicitly. The normal route for a person is an @-mention from an allowed login.
-- The default rules are **Copy fixes** and **Visual fixes**. Edit their instructions to match the work you want Superagent to accept, or add rules for other work.
+- The default rules are **Copy fixes** and **Visual fixes**. Edit their instructions to match the work you want LLF Superagent to accept, or add rules for other work.
 - **评估模式 / Eval mode** defaults to `observe`: proposals are recorded but no Ticket or worker starts. Set it to `auto` when you want accepted requests to run automatically. You can also leave it on `observe` and use the evaluator/manual decisions to learn what it would accept first.
 
 ## 4. Execution directory and prepare command
@@ -34,12 +34,12 @@ Go to **设置 → 执行 / Execution**. Set `maxWorkers` (1–3 is a sensible s
 A simple prepare command clones the repository into the Ticket's directory. Use this on Windows (the plugin runs prepare commands with PowerShell):
 
 ```powershell
-git clone --quiet "https://github.com/$env:DSH_SUPERAGENT_GITHUB_REPOSITORY.git" "$env:DSH_SUPERAGENT_DIR"
+git clone --quiet "https://github.com/$env:DSH_LLF_SUPERAGENT_GITHUB_REPOSITORY.git" "$env:DSH_LLF_SUPERAGENT_DIR"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-if ($env:DSH_SUPERAGENT_GITHUB_PR_HEAD) {
-  git -C "$env:DSH_SUPERAGENT_DIR" fetch --quiet origin $env:DSH_SUPERAGENT_GITHUB_PR_HEAD
+if ($env:DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD) {
+  git -C "$env:DSH_LLF_SUPERAGENT_DIR" fetch --quiet origin $env:DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  git -C "$env:DSH_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
+  git -C "$env:DSH_LLF_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 ```
@@ -47,14 +47,14 @@ if ($env:DSH_SUPERAGENT_GITHUB_PR_HEAD) {
 On macOS or Linux the same idea with a POSIX shell is:
 
 ```sh
-git clone --quiet "https://github.com/$DSH_SUPERAGENT_GITHUB_REPOSITORY.git" "$DSH_SUPERAGENT_DIR" &&
-if [ -n "${DSH_SUPERAGENT_GITHUB_PR_HEAD:-}" ]; then
-  git -C "$DSH_SUPERAGENT_DIR" fetch --quiet origin "$DSH_SUPERAGENT_GITHUB_PR_HEAD" &&
-  git -C "$DSH_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
+git clone --quiet "https://github.com/$DSH_LLF_SUPERAGENT_GITHUB_REPOSITORY.git" "$DSH_LLF_SUPERAGENT_DIR" &&
+if [ -n "${DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD:-}" ]; then
+  git -C "$DSH_LLF_SUPERAGENT_DIR" fetch --quiet origin "$DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD" &&
+  git -C "$DSH_LLF_SUPERAGENT_DIR" checkout --quiet --detach FETCH_HEAD
 fi
 ```
 
-The prepare command runs once when a Ticket's directory is created; a later retry or follow-up reuses that directory. Available variables include `DSH_SUPERAGENT_DIR` (this Ticket's directory), `DSH_SUPERAGENT_NAME`, `DSH_SUPERAGENT_TICKET`, `DSH_SUPERAGENT_GITHUB_REPOSITORY`, `DSH_SUPERAGENT_GITHUB_ACCOUNT`, `DSH_SUPERAGENT_GITHUB_NUMBER`, and `DSH_SUPERAGENT_GITHUB_PR_HEAD` (the PR head ref, when the trigger is a pull request). Use a worktree-based prepare command for a large existing local clone; the original POSIX example remains in the Settings section of [docs/006-deployment.md](docs/006-deployment.md).
+The prepare command runs once when a Ticket's directory is created; a later retry or follow-up reuses that directory. Available variables include `DSH_LLF_SUPERAGENT_DIR` (this Ticket's directory), `DSH_LLF_SUPERAGENT_NAME`, `DSH_LLF_SUPERAGENT_TICKET`, `DSH_LLF_SUPERAGENT_GITHUB_REPOSITORY`, `DSH_LLF_SUPERAGENT_GITHUB_ACCOUNT`, `DSH_LLF_SUPERAGENT_GITHUB_NUMBER`, and `DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD` (the PR head ref, when the trigger is a pull request). Use a worktree-based prepare command for a large existing local clone; the original POSIX example remains in the Settings section of [docs/006-deployment.md](docs/006-deployment.md).
 
 The worker inherits the configured `gh` (and, when configured, `lark-cli`) as `gh`/`lark-cli`, with `GH_TOKEN` and `GITHUB_TOKEN` removed and git using its own configuration. Git commit identity is deliberately not set: the worker prompt tells the agent to commit under the GitHub account identity, and to follow any author named in the Delivery requirements prompt section.
 
@@ -68,7 +68,7 @@ The Feishu Source is visible in **设置 → 来源** and stays inactive until y
 
 ## 7. Verify
 
-1. Open **Superagent** in the sidebar. The Overview should show no setup problem, the GitHub Source should be *ready*, and the executor should show *ready*.
+1. Open **LLF Superagent** in the sidebar. The Overview should show no setup problem, the GitHub Source should be *ready*, and the executor should show *ready*.
 2. Create an issue or comment in the repository from an allowed account that mentions the agent's GitHub login, for example:
 
    `@your-agent-account Please correct the typo in README.md and open a pull request.`
@@ -80,7 +80,7 @@ The Feishu Source is visible in **设置 → 来源** and stays inactive until y
 
 ## 8. Operation, data and recovery
 
-- **State:** `~/.dsh/state/superagent` by default (SQLite database, lock, worker shims, worker git config). Back it up before upgrades. Change `stateDir` only through the plugin configuration row; it is an absolute path and takes effect on reload.
+- **State:** `~/.dsh/state/llf-superagent` by default (SQLite database, lock, worker shims, worker git config). Back it up before upgrades. Change `stateDir` only through the plugin configuration row; it is an absolute path and takes effect on reload.
 - **Credentials:** the plugin package contains none. GitHub and Feishu logins/configs live in the CLIs. Worker shells do not inherit your ambient `GH_TOKEN`/`GITHUB_TOKEN` or repository-location variables.
 - **Stop / update:** disable or remove the bundle in **Plugins**; remove the state directory separately if you also want to delete local history. Restarting DSH is safe: Tickets and their Session history persist. A Ticket that was mid-work resumes after a restart.
 - **Permissions and trust:** worker Sessions run as your OS user with full tool access to their directory and the machine. The Policy rule, allowed lists, and prompt rules are guardrails, not an OS sandbox. Do not point it at credentials you would not let an agent read.

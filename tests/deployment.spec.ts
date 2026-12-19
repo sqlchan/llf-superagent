@@ -43,6 +43,7 @@ describe('configuration schema', () => {
   it('defaults the state directory, requires it to be absolute, and reads the editable fields through references', () => {
     // 0.3 plugin configuration: stateDir defaults inside the DSH home; an explicit value must be an absolute path.
     expect(Config({}).stateDir).toBe(defaultStateDir())
+    expect(defaultStateDir()).toMatch(/[\\/]state[\\/]llf-superagent$/)
     const read = machineOf(Config({ stateDir: join(dir, 'state') }))
     // Limits are volatile references that the loader updates in place and callers read when used.
     expect({ ...read, promptMaxChars: read.promptMaxChars.get(), admissionContextMaxPages: read.admissionContextMaxPages.get(),

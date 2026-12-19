@@ -1,10 +1,10 @@
-# dsh-superagent
+# LLF Superagent
 
 > **Research prototype for reference only, not an official DeepSeek product.** This code grew out of a team's day-to-day development work, with much of the engineering done by coding agents. Treat it as research code, not production-ready software. Review and adapt it before using it in your own environment.
 >
-> This is the **native DeepSeek Harness 0.3 port** of the Superagent prototype. It runs as a normal DSH plugin, with a React panel in DSH's main area and managed DSH Sessions for its work. It needs no separate WSL service, dedicated DSH profile, iframe launcher, DSH 0.2 installation, or patched DSH packages.
+> This is the **native DeepSeek Harness 0.3 port** of the original Superagent research prototype, renamed to LLF Superagent (`llf-superagent`). It runs as a normal DSH plugin, with a React panel in DSH's main area and managed DSH Sessions for its work. It needs no separate WSL service, dedicated DSH profile, iframe launcher, DSH 0.2 installation, or patched DSH packages.
 
-dsh-superagent is a proactive coding agent for one GitHub repository, optionally also for Feishu chats. It listens for requests, applies a Policy that you write, turns authorized requests into Tickets, opens an isolated work directory for each Ticket, and works in its own DSH Session. When it is done it answers in the original conversation, for example with a pull request. A sidebar panel shows what needs a person.
+LLF Superagent (`llf-superagent`) is a proactive coding agent for one GitHub repository, optionally also for Feishu chats. It listens for requests, applies a Policy that you write, turns authorized requests into Tickets, opens an isolated work directory for each Ticket, and works in its own DSH Session. When it is done it answers in the original conversation, for example with a pull request. A sidebar panel shows what needs a person.
 
 It is also a way of working with an agent: **take as little human attention as possible, and give as much value as possible.** An agent that can act for a whole team can also waste a whole team's attention, so it acts only when asked or when a rule the team wrote allows it, and speaks only when someone must act or can use a result. [docs/000-philosophy.md](docs/000-philosophy.md) explains the principle and what it asks of the operator.
 
@@ -17,25 +17,25 @@ Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, 
 1. Open **Plugins** in DSH Desktop. Make sure the experimental plugin-market bundle is enabled if your profile does not show **Discover** yet; enable **Custom plugin indexes** if it is off.
 2. Under **Discover**, choose **Add index source** and add:
 
-   `https://raw.githubusercontent.com/sqlchan/dsh-superagent/main/market/index.json`
+   `https://raw.githubusercontent.com/sqlchan/llf-superagent/main/market/index.json`
 
-3. Open the **Superagent** card and choose **Install**. Keep the source confirmation that DSH shows.
-4. DSH installs market bundles disabled for safety. Open **Plugins → 已安装 / Installed → Superagent** and switch on **启用 Superagent / Enable Superagent**. All five plugin rows (the host, GitHub and Feishu watchers, and the two agent presets) should show as running.
-5. A **Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
+3. Open the **LLF Superagent** card and choose **Install**. Keep the source confirmation that DSH shows.
+4. DSH installs market bundles disabled for safety. Open **Plugins → 已安装 / Installed → LLF Superagent** and switch on **启用 LLF Superagent / Enable LLF Superagent**. All five plugin rows (the host, GitHub and Feishu watchers, and the two agent presets) should show as running.
+5. A **LLF Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
 
 This is the one-click route: the index points to a commit-pinned copy of this repository that includes the built plugin. No npm login is needed on the recipient's side.
 
 If **Discover** reports that it cannot read the index, DSH could not reach `raw.githubusercontent.com`. DSH follows the `HTTP_PROXY` / `HTTPS_PROXY` environment variables rather than the operating system's proxy settings: set them in `~/.dsh/.env` (or `%USERPROFILE%\.dsh\.env` on Windows) and restart DSH, or add this jsDelivr mirror of the same index instead:
 
-`https://cdn.jsdelivr.net/gh/sqlchan/dsh-superagent@main/market/index.json`
+`https://cdn.jsdelivr.net/gh/sqlchan/llf-superagent@main/market/index.json`
 
 ### From a package or this checkout
 
-From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `dsh-superagent-0.2.0.tgz` is a complete plugin package. [Release v0.2.0](https://github.com/sqlchan/dsh-superagent/releases/tag/v0.2.0) also attaches the same tarball. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
+From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `llf-superagent-0.3.0.tgz` is a complete plugin package. [Release v0.3.0](https://github.com/sqlchan/llf-superagent/releases/tag/v0.3.0) also attaches the same tarball. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
 
 ## First run
 
-Open **Superagent** in the sidebar. The **概览 / Overview** page reports what is still missing; configure it in its **设置 / Settings** pages:
+Open **LLF Superagent** in the sidebar. The **概览 / Overview** page reports what is still missing; configure it in its **设置 / Settings** pages:
 
 - **来源 / Sources**: your repository in `owner/name`, the GitHub CLI that runs as the agent's account, and optionally the Feishu bot's `lark-cli`, chats and direct-message behavior.
 - **评估 / Eval** and **策略 / Policy**: who may originate work, the admission table, rules, and whether proactive candidates are only recorded (`observe`) or may become Tickets (`auto`). The default is the safe `observe` mode.
@@ -46,13 +46,13 @@ Open **Superagent** in the sidebar. The **概览 / Overview** page reports what 
 
 ## What changed in the native port
 
-- One DSH plugin bundle, `dsh-superagent`: host services, worker and main-session presets, and the client panel all install and uninstall together. No process-wide PATH or git changes, no `iframe`, no cross-origin cookie patch.
+- One DSH plugin bundle, `llf-superagent`: host services, worker and main-session presets, and the client panel all install and uninstall together. No process-wide PATH or git changes, no `iframe`, no cross-origin cookie patch.
 - The worker's CLI shims and isolated git configuration are applied only around managed shell tool calls, so other DSH Sessions in the same profile keep the host's environment.
 - Managed Sessions are created at their Ticket directories without adding every Ticket directory to your sidebar's Workspace list. Each Ticket's **打开 Session / Open Session** button opens its Session directly.
 - GitHub requests, Feishu requests (optional), the policy gate, Tickets, worker Sessions, prompts/skills, reports and the panel retain the original behaviour. Existing dedicated-profile data from earlier (DSH 0.2) deployments is not migrated automatically; keep it aside as a backup and configure the native plugin for your accounts.
 - Windows and POSIX are both supported for the plugin itself. On Windows the agent GitHub CLI should be an `.exe` (or a command on `PATH` that resolves to one); on POSIX a shell wrapper works as before. Feishu likewise needs a Windows-compatible `lark-cli` when DSH runs on Windows.
 
-The plugin stores its database, lock, worker shims and git configuration under `~/.dsh/state/superagent` by default. Set `stateDir` in the `dsh-superagent` configuration row to use another absolute directory, and back that directory up before upgrades.
+The plugin stores its database, lock, worker shims and git configuration under `~/.dsh/state/llf-superagent` by default. Set `stateDir` in the `llf-superagent` configuration row to use another absolute directory, and back that directory up before upgrades.
 
 ## Documentation
 

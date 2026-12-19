@@ -104,7 +104,7 @@ for (const target of targets) {
     continue
   }
 
-  const indexUrl = indexUrlOverride ?? rawIndexUrlFor(doc) ?? 'https://raw.githubusercontent.com/OWNER/dsh-superagent/main/market/index.json'
+  const indexUrl = indexUrlOverride ?? rawIndexUrlFor(doc) ?? 'https://raw.githubusercontent.com/OWNER/llf-superagent/main/market/index.json'
   try {
     const parsed = validator.parseMarketIndex(doc, indexUrl)
     console.log(`OK   ${target}`)

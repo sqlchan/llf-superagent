@@ -40,7 +40,7 @@ export class Setup {
   /** Environment that worker shells and setup subprocesses run with, or undefined until setup resolves. */
   get workerEnvironment(): NodeJS.ProcessEnv | undefined { return this.workerEnv }
   get deployment(): Deployment {
-    if (!this.resolved) throw new Error(`dsh-superagent is waiting for setup: ${this.problem?.detail ?? 'setup has not run'}`)
+    if (!this.resolved) throw new Error(`llf-superagent is waiting for setup: ${this.problem?.detail ?? 'setup has not run'}`)
     return this.resolved
   }
   configured(): boolean { return this.resolved !== undefined }
@@ -83,7 +83,7 @@ export class Setup {
     const feishu = await resolveFeishuBot(machine, settings.sources.feishu?.config, probe).catch((error: unknown) => {
       if (!(error instanceof SetupError)) throw error
       this.feishuProblem = error.problem
-      context.logger.warn('dsh-superagent leaves Feishu out: %s', error.message)
+      context.logger.warn('llf-superagent leaves Feishu out: %s', error.message)
       return undefined
     })
     const resolved = { ...deployment, ...(feishu ? { feishu } : {}) }

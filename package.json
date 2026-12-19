@@ -1,10 +1,10 @@
 {
-  "name": "dsh-superagent",
+  "name": "llf-superagent",
   "author": "sqlchan",
   "license": "MIT",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
-  "description": "Superagent as a native DeepSeek Harness 0.3 plugin: watch a GitHub repository (and optionally Feishu), turn authorized requests into Tickets, and execute them in managed DSH Sessions.",
+  "description": "LLF Superagent as a native DeepSeek Harness 0.3 plugin: watch a GitHub repository (and optionally Feishu), turn authorized requests into Tickets, and execute them in managed DSH Sessions.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -141,16 +141,16 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sqlchan/dsh-superagent.git"
+    "url": "git+https://github.com/sqlchan/llf-superagent.git"
   },
-  "homepage": "https://github.com/sqlchan/dsh-superagent#readme",
+  "homepage": "https://github.com/sqlchan/llf-superagent#readme",
   "bugs": {
-    "url": "https://github.com/sqlchan/dsh-superagent/issues"
+    "url": "https://github.com/sqlchan/llf-superagent/issues"
   },
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
-    "superagent",
+    "llf-superagent",
     "github",
     "agent",
     "tickets",
