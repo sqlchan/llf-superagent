@@ -8,7 +8,7 @@
 
 - **插件自身的源码仓库**：本机 `D:\ai\code\git\superagent`，远端 `sqlchan/llf-superagent`。界面改动、测试和构建在这里进行。
 - **被监听并修改的业务仓库**：`sqlchan/dsh-hiklink-im-analysis`，即 GitHub 来源配置中的 `repository`。Issue 来自它，Worker 也向它提交 PR。
-- 当前 desktop profile 以 `link:D:/ai/code/git/superagent` 链接安装本地插件，所以本地构建并重载后立即生效。
+- 当前 desktop profile 以 `link:D:/ai/code/git/superagent` 链接安装本地插件，所以本地构建并重载后立即生效。安装方式和切换过程见 [插件安装记录](2026-12-21-plugin-install-record.md)。
 
 ## 2. GitHub 来源设置
 

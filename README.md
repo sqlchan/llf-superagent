@@ -68,6 +68,7 @@ Read the numbered documents in order for the design; each builds only on the one
 - [007 Architecture](docs/007-architecture.md)
 - [008 Cookbook](docs/008-cookbook.md): adding a Source
 - [Publishing](docs/PUBLISHING.md): index format, release checklist and market routes
+- [Plugin installation record, 2026-12-21](docs/records/2026-12-21-plugin-install-record.md) (Chinese)
 - [GitHub setup record, 2026-12-19](docs/records/2026-12-19-github-setup-record.md) (Chinese)
 - [Feishu setup record, 2026-12-19](docs/records/2026-12-19-feishu-setup-record.md) (Chinese)
 
