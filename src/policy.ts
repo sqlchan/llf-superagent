@@ -125,7 +125,8 @@ export function listedBot(settings: Settings, actor: ActorRef): z.infer<typeof A
   const bots = z.array(AllowedSchema).catch([]).parse(settings.policy.sources[actor.source]?.bots ?? [])
   return bots.find(entry => sameName(entry.id, actor.id))
 }
-export const anyoneAllowed = (settings: Settings): boolean => Object.values(settings.policy.sources).some(part => part.allowed.length > 0)
+export const anyoneAllowed = (settings: Settings): boolean => Object.values(settings.policy.sources).some(part =>
+  part.allowed.length > 0 || Object.values(part.admission).some(row => row.unlistedAddressed === 'explicit' || row.unlistedAddressed === 'inferred'))
 const senderName = (entry: z.infer<typeof AllowedSchema>): string => entry.name || entry.id
 
 /** Check whether a thread has tickets of its own (excluding context-only subscriptions). */

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Engine, key, type Assessor, type Executor, type Trigger } from '../src/core/index.ts'
 import { Config, gitlabHostOf, gitlabProjectPath, machineOf, resolveGitLab, type GitLabDeployment, type Machine, type Probe } from '../src/deployment.ts'
 import { KV } from '../src/kv.ts'
-import { SettingsSchema, settingsPolicy } from '../src/policy.ts'
+import { SettingsSchema, anyoneAllowed, settingsPolicy } from '../src/policy.ts'
 import { Setup } from '../src/app/setup.ts'
 import { sendGitLab } from '../src/sources/gitlab-channel.ts'
 import { claimMergeRequest, mergeRequestsOf, mrEndNotices, observeMergeRequest } from '../src/sources/gitlab-mr.ts'
@@ -186,6 +186,15 @@ describe('GitLab deployment setup', () => {
 })
 
 describe('GitLab Triggers and context', () => {
+  it('accepts a mention from an unlisted account as explicit when the admission table says so', () => {
+    const settings = SettingsSchema.parse({ policy: { sources: { gitlab: { allowed: [],
+      admission: { comments: { unlistedAddressed: 'explicit' } } } } } })
+    expect(anyoneAllowed(settings)).toBe(true)
+    expect(anyoneAllowed(SettingsSchema.parse({}))).toBe(false)
+    const policy = settingsPolicy(settings, { scope: () => ({ listened: true, observed: false, row: 'comments' }) } as never)
+    const trigger = noteTrigger(note({ body: '@agent-bot please fix' }), 'issue', 5, 'd1', issue().web_url, 'agent-bot')
+    expect(policy.gate(trigger, { subscriptions: [], correlated: [], pending: [] } as never, [])).toMatchObject({ admissible: true, strength: 'explicit' })
+  })
   it('normalizes issues, merge requests and notes, addresses only the configured account, and keeps inline positions', () => {
     expect(issueTrigger(issue(), 'agent-bot')).toMatchObject({ source: 'gitlab', addressed: 'mention', human: true,
       threads: [{ source: 'gitlab', id: 'issue:5' }], actor: { source: 'gitlab', id: 'alice' }, meta: { kind: 'issue', target: 'issue', iid: 5 },
