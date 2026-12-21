@@ -49,14 +49,26 @@ export const GithubAccountsSchema = z.object({
   repository: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
   cli: z.string().trim().default(''),
 })
+/** Self-hosted GitLab settings; the project is a full path, including subgroups. An empty branch follows the project's default branch. */
+export const GitLabAccountsSchema = z.object({
+  host: z.string().trim().default(''), project: z.string().trim().default(''), cli: z.string().trim().default(''), branch: z.string().trim().default(''),
+})
 export const FeishuBotSchema = z.object({ cli: z.string().trim().default('') })
 /** Source configuration keys that affect deployment setup and trigger a restart when changed. */
-export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = { github: Object.keys(GithubAccountsSchema.shape), feishu: Object.keys(FeishuBotSchema.shape) }
+export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  github: Object.keys(GithubAccountsSchema.shape), gitlab: Object.keys(GitLabAccountsSchema.shape), feishu: Object.keys(FeishuBotSchema.shape),
+}
 
 export interface Deployment extends Machine {
   repository: string
   github: { cli: string; login: string; noreply: string }
+  gitlab?: GitLabDeployment
   feishu?: FeishuBot
+}
+/** Resolved self-hosted GitLab account, project and working branch. `host` is the hostname `glab --hostname` takes; `webUrl` is the browser origin. */
+export interface GitLabDeployment {
+  cli: string; host: string; webUrl: string; login: string; userId: number
+  project: string; projectId: number; branch: string; defaultBranch: string; email: string
 }
 export interface FeishuBot { cli: string; appId: string; brand: 'feishu' | 'lark'; botId: string; name: string }
 
@@ -110,6 +122,71 @@ export async function resolveDeployment(machine: Machine, github: unknown, probe
   const repository = access.name
   if (access.push !== true) throw new SetupError('repositoryReadOnly', { account: agent.login, repository })
   return { ...machine, repository, github: { cli, login: agent.login, noreply: `${agent.id}+${agent.login}@users.noreply.github.com` } }
+}
+
+/** Normalize a configured GitLab instance URL to the browser origin and the hostname `glab` expects. */
+export function gitlabHostOf(raw: string): { host: string; webUrl: string } | undefined {
+  const text = raw.trim()
+  if (!text) return undefined
+  let url: URL
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`) } catch { return undefined }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || url.search || url.hash) return undefined
+  // `glab --hostname` selects a whole instance, not a path below it.
+  if (url.pathname !== '/' && url.pathname !== '') return undefined
+  return { host: url.host, webUrl: `${url.protocol}//${url.host}` }
+}
+/** Normalize a GitLab project path, which may contain subgroups such as `group/sub/project`. */
+export function gitlabProjectPath(raw: string): string | undefined {
+  const path = raw.trim().replace(/^\/+|\/+$/g, '')
+  return /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/.test(path) ? path : undefined
+}
+
+const GitLabUser = z.looseObject({ id: z.number().int().positive(), username: z.string().regex(/^[A-Za-z0-9_.-]+$/),
+  name: z.string().optional(), email: z.string().nullish(), bot: z.boolean().optional(), user_type: z.string().optional() })
+const GitLabProject = z.looseObject({ id: z.number().int().positive(), path_with_namespace: z.string(),
+  default_branch: z.string().nullish(), web_url: z.string().nullish(),
+  permissions: z.looseObject({ project_access: z.looseObject({ access_level: z.number() }).nullish(),
+    group_access: z.looseObject({ access_level: z.number() }).nullish() }).nullish() })
+const GitLabAccess = 30
+/**
+ * Verify the agent's GitLab CLI identity, push access to the configured self-hosted project, and that its working branch exists.
+ * `glab` must be logged in to this host; the check never reads a token from plugin settings.
+ */
+export async function resolveGitLab(machine: Machine, gitlab: unknown, probe: Probe, path = process.env.PATH ?? ''): Promise<GitLabDeployment> {
+  const { stateDir } = machine
+  const accounts = GitLabAccountsSchema.parse(gitlab ?? {})
+  if (!accounts.host) throw new SetupError('gitlabHostUnset')
+  const host = gitlabHostOf(accounts.host)
+  if (!host) throw new SetupError('gitlabHostInvalid', { host: accounts.host })
+  if (!accounts.project) throw new SetupError('gitlabProjectUnset')
+  const projectPath = gitlabProjectPath(accounts.project)
+  if (!projectPath) throw new SetupError('gitlabProjectInvalid', { project: accounts.project })
+  if (!accounts.cli) throw new SetupError('gitlabCliUnset')
+  let cli: string
+  try { cli = executable(accounts.cli, path, workerBin(stateDir)) } catch (error) { throw new SetupError('gitlabCliMissing', { output: reason(error) }) }
+  const api = (path: string) => probe([cli, 'api', path, '--hostname', host.host])
+  const userText = await api('user').catch((error: unknown) => { throw new SetupError('gitlabCliSignedOut', { output: reason(error) }) })
+  const user = parsed(GitLabUser, userText)
+  if (!user) throw new SetupError('gitlabCliNoAccount')
+  const projectText = await api(`projects/${encodeURIComponent(projectPath)}`).catch((error: unknown) => {
+    throw new SetupError('gitlabProjectUnreadable', { account: user.username, project: projectPath, output: reason(error) })
+  })
+  const project = parsed(GitLabProject, projectText)
+  if (!project) throw new SetupError('gitlabProjectUnreported', { project: projectPath })
+  const canonical = project.path_with_namespace
+  const access = Math.max(project.permissions?.project_access?.access_level ?? 0, project.permissions?.group_access?.access_level ?? 0)
+  if (access < GitLabAccess) throw new SetupError('gitlabProjectReadOnly', { account: user.username, project: canonical })
+  const defaultBranch = project.default_branch?.trim() ?? ''
+  const requested = accounts.branch || defaultBranch
+  if (!requested) throw new SetupError('gitlabBranchMissing', { project: canonical })
+  const branchText = await api(`projects/${project.id}/repository/branches/${encodeURIComponent(requested)}`).catch((error: unknown) => {
+    throw new SetupError('gitlabBranchNotFound', { project: canonical, branch: requested, output: reason(error) })
+  })
+  const branch = parsed(z.looseObject({ name: z.string() }), branchText)
+  if (!branch?.name) throw new SetupError('gitlabBranchNotFound', { project: canonical, branch: requested })
+  return { cli, host: host.host, webUrl: host.webUrl, login: user.username, userId: user.id,
+    project: canonical, projectId: project.id, branch: branch.name, defaultBranch,
+    email: user.email?.trim() || `${user.username}@noreply.${host.host.split(':')[0]}` }
 }
 
 const AuthStatus = z.object({ appId: z.string().regex(/^cli_[A-Za-z0-9]+$/), brand: z.enum(['feishu', 'lark']).default('feishu'), identities: z.object({ bot: z.object({ status: z.string() }) }) })

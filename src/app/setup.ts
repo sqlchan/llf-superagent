@@ -1,7 +1,7 @@
 /** Probes repository and account CLIs, configures the worker execution environment and command shims, and tracks setup readiness. */
 import type { Context } from '@deepseek-ai/cordis'
 import { UserError } from '../core/index.ts'
-import { SETUP_FIELDS, resolveDeployment, resolveFeishuBot, workerProbe, type Deployment, type Machine } from '../deployment.ts'
+import { SETUP_FIELDS, resolveDeployment, resolveFeishuBot, resolveGitLab, workerProbe, type Deployment, type Machine } from '../deployment.ts'
 import { agentVariables, verifyEnvironment, withoutDirectory, workerBin, workerEnvironment as buildWorkerEnvironment, writeEnvironment } from '../infra/environment.ts'
 import type { Settings, SettingsBlock } from '../policy.ts'
 import { SetupError, type SetupProblem } from '../setup.ts'
@@ -16,6 +16,9 @@ export interface SetupHost {
 const setupFields = (settings: Settings) =>
   JSON.stringify(Object.entries(SETUP_FIELDS).map(([id, keys]) => keys.map(key => settings.sources[id]?.config[key] ?? '')))
 export const setupChanged = (before: Settings, after: Settings): boolean => setupFields(before) !== setupFields(after)
+/** Whether any of a Source's deployment fields holds a value; an all-empty Source is not configured. */
+const provided = (config: unknown): boolean => !!config && typeof config === 'object'
+  && Object.values(config as Record<string, unknown>).some(value => typeof value === 'string' && value.trim() !== '')
 
 /**
  * Resolves the target repository, GitHub account, and optional Feishu bot by probing CLIs, then writes and applies the isolated git and shim environment used by worker processes.
@@ -63,7 +66,12 @@ export class Setup {
   /** Verify account CLIs for a modified source block before saving, ignoring setup errors belonging to other blocks. */
   async checkAccounts(block: SettingsBlock, settings: Settings): Promise<void> {
     const { machine } = this.host
+    // Clearing a code host's fields switches it off, so there is no account to probe; setup after the restart
+    // then either resolves the other host or reports that a code host is still needed.
+    if ((block === 'source:github' || block === 'source:gitlab')
+      && !provided(settings.sources[block.slice(7)]?.config)) return
     const check = block === 'source:feishu' ? resolveFeishuBot(machine, settings.sources.feishu?.config, this.probe())
+      : block === 'source:gitlab' ? resolveGitLab(machine, settings.sources.gitlab?.config, this.probe())
       : resolveDeployment(machine, settings.sources.github?.config, this.probe())
     await check.catch((error: unknown) => { if (!(error instanceof SetupError) || error.place === block.slice(7)) throw error })
   }
@@ -79,14 +87,19 @@ export class Setup {
   private async resolve(settings: Settings): Promise<Deployment> {
     const { context, machine, lifetime } = this.host
     const probe = this.probe()
-    const deployment = await resolveDeployment(machine, settings.sources.github?.config, probe)
+    // GitHub stays the default code host, and its old errors still lead when neither host is configured.
+    // GitLab can be the only host: its fields are enough to replace GitHub, whose empty placeholder then polls nothing.
+    const wantsGithub = provided(settings.sources.github?.config), wantsGitlab = provided(settings.sources.gitlab?.config)
+    const github = wantsGithub || !wantsGitlab ? await resolveDeployment(machine, settings.sources.github?.config, probe) : undefined
+    const gitlab = wantsGitlab ? await resolveGitLab(machine, settings.sources.gitlab?.config, probe) : undefined
+    const deployment = github ?? { ...machine, repository: '', github: { cli: '', login: '', noreply: '' } }
     const feishu = await resolveFeishuBot(machine, settings.sources.feishu?.config, probe).catch((error: unknown) => {
       if (!(error instanceof SetupError)) throw error
       this.feishuProblem = error.problem
       context.logger.warn('llf-superagent leaves Feishu out: %s', error.message)
       return undefined
     })
-    const resolved = { ...deployment, ...(feishu ? { feishu } : {}) }
+    const resolved = { ...deployment, ...(gitlab ? { gitlab } : {}), ...(feishu ? { feishu } : {}) }
     const machineProblem = (error: unknown): never => {
       if (error instanceof SetupError) throw error
       throw new SetupError('environmentFailed', { output: error instanceof Error ? error.message : String(error) })

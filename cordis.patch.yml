@@ -5,6 +5,9 @@
       name: llf-superagent
     - id: llf-superagent-github
       name: llf-superagent/github-watch
+    # Self-hosted GitLab Source; inactive until its instance, project, and glab login pass setup.
+    - id: llf-superagent-gitlab
+      name: llf-superagent/gitlab-watch
     # Optional Feishu Source; visible in Sources and inactive until a bot CLI is configured.
     - id: llf-superagent-feishu
       name: llf-superagent/feishu-watch

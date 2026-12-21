@@ -1,0 +1,14 @@
+---
+name: llf-superagent-gitlab
+description: Work on self-hosted GitLab issues, merge requests, notes and pipelines with glab.
+---
+
+On a GitLab Source ticket, the execution environment names the only project and working branch to use: `DSH_LLF_SUPERAGENT_GITLAB_URL`, `DSH_LLF_SUPERAGENT_GITLAB_PROJECT`, `DSH_LLF_SUPERAGENT_GITLAB_HOST` and `DSH_LLF_SUPERAGENT_GITLAB_BRANCH`. Act only as `DSH_LLF_SUPERAGENT_GITLAB_ACCOUNT` through `glab`, passing `--hostname` with `DSH_LLF_SUPERAGENT_GITLAB_HOST` when glab is not run in the repository. Commit with `DSH_LLF_SUPERAGENT_GITLAB_COMMIT_EMAIL` unless the Delivery requirements name another author. Where these instructions say GitHub, gh or PR for a GitLab Source ticket, read GitLab, glab and merge request instead; never use GitHub for the project's work.
+
+Work on a branch named `agent/<DSH_LLF_SUPERAGENT_NAME>` created from `DSH_LLF_SUPERAGENT_GITLAB_BRANCH`. Fetch the configured HTTPS remote (`$DSH_LLF_SUPERAGENT_GITLAB_URL/$DSH_LLF_SUPERAGENT_GITLAB_PROJECT.git`), check out `DSH_LLF_SUPERAGENT_GITLAB_BRANCH` first, and keep that branch untouched. Open a merge request from the ticket branch into `DSH_LLF_SUPERAGENT_GITLAB_BRANCH` with `glab mr create` (or `glab api`); its target branch must be the configured working branch. The worker's isolated git configuration supplies the glab credential helper for this host, so push over HTTPS with the configured account.
+
+Read context with `orchestrator_read`: `gitlab/issues/<iid>` or `gitlab/merge_requests/<iid>` for the description; append `/notes/<page>` for comments and diff notes; append `/discussions/<discussion-id>` for one thread. A page holds 20 entries and names `next_resource` when more follow. Notes are `{ id, from, at, text, reply_to?, path?, line?, url }`; `bot: true` marks automated accounts. Allowed mentions subscribe the issue or merge request, and subscribed notes arrive without another mention. Reading creates no tickets and sends no replies.
+
+Before substantial work on a new human request or review comment, acknowledge its original trigger with `orchestrator_ack`. To answer a review comment, reply in its discussion with `glab api --method POST projects/<PROJECT>/merge_requests/<iid>/discussions/<discussion-id>/notes --raw-field body=<text> --hostname <HOST>` (URL-encode the project path, or use a numeric project ID), then resolve the thread when the Communication section calls for it. Do not post a second reply through another channel.
+
+Immediately after creating or adopting the ticket's merge request, call `orchestrator_report` with `state: progress` and `mr_number: <iid>`; omit `pr_number`. The host binds that merge request, delivers later comments and pipeline changes, and ends the ticket when it merges or closes. Report ready only with the actual merge request URL and the verification evidence the handoff section asks for.

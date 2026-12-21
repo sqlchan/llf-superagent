@@ -29,7 +29,21 @@ interface Deployment extends Machine {
     login: string;
     noreply: string;
   };
+  gitlab?: GitLabDeployment;
   feishu?: FeishuBot;
+}
+/** Resolved self-hosted GitLab account, project and working branch. `host` is the hostname `glab --hostname` takes; `webUrl` is the browser origin. */
+interface GitLabDeployment {
+  cli: string;
+  host: string;
+  webUrl: string;
+  login: string;
+  userId: number;
+  project: string;
+  projectId: number;
+  branch: string;
+  defaultBranch: string;
+  email: string;
 }
 interface FeishuBot {
   cli: string;
