@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Engine, key, type Assessor, type Executor, type Trigger } from '../src/core/index.ts'
-import { Config, gitlabHostOf, gitlabProjectPath, machineOf, resolveGitLab, type GitLabDeployment, type Machine, type Probe } from '../src/deployment.ts'
+import { Config, gitlabHostOf, gitlabProjectPath, gitlabTargetId, machineOf, resolveGitLab, resolveGitLabs, type Deployment, type GitLabDeployment, type Machine, type Probe } from '../src/deployment.ts'
 import { KV } from '../src/kv.ts'
 import { SettingsSchema, anyoneAllowed, settingsPolicy } from '../src/policy.ts'
 import { Setup } from '../src/app/setup.ts'
@@ -25,8 +25,16 @@ const HOST = 'gitlab.example.com'
 const WEB = `https://${HOST}`
 const PROJECT = 'group/sub/project'
 const BRANCH = 'release_2.6.200_0831'
-const GL: GitLabDeployment = { cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7,
+const TARGET = gitlabTargetId(HOST, PROJECT)
+const GL: GitLabDeployment = { id: TARGET, cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7,
   project: PROJECT, projectId: 42, branch: BRANCH, defaultBranch: 'master', email: 'agent-bot@noreply.example.com' }
+const HOST2 = 'gitlab.hik.com:8443'
+const WEB2 = `https://${HOST2}`
+const PROJECT2 = 'sqlchan/test1210'
+const BRANCH2 = 'main'
+const TARGET2 = gitlabTargetId(HOST2, PROJECT2)
+const GL2: GitLabDeployment = { id: TARGET2, cli: process.execPath, host: HOST2, webUrl: WEB2, login: 'sqlchan', userId: 2,
+  project: PROJECT2, projectId: 16, branch: BRANCH2, defaultBranch: BRANCH2, email: 'sqlchan@example.com' }
 const dirs: string[] = []
 const stores: Store[] = []
 afterEach(() => {
@@ -47,7 +55,7 @@ function host(overrides: Partial<SourceContextDeps> = {}, config: Record<string,
   const board = new HealthBoard()
   const sources = new SourceRegistry(() => store.settings(), board)
   sources.register(gitlabKind)
-  const deployment = testDeployment({ gitlab: GL })
+  const deployment: Deployment = overrides.deployment ?? testDeployment({ gitlabs: [GL] })
   const assessor: Assessor = { request: vi.fn(async () => {}) }
   const executor: Executor = { start: vi.fn(async () => {}), deliver: vi.fn(async () => {}), stop: vi.fn(async () => {}) }
   const engine = new Engine({ repo: store, scope: sources, policy: () => settingsPolicy(store.settings(), sources), assessor, executor,
@@ -56,7 +64,7 @@ function host(overrides: Partial<SourceContextDeps> = {}, config: Record<string,
   const receive = vi.fn(async (trigger: Trigger) => { const result = engine.receive(trigger); engine.evaluateDue(); return result })
   const parts: SourceContextDeps = { store, engine, outbox: { send: () => {} }, commands, sources, deployment,
     ready: Promise.resolve(), configured: () => true, receive, ...overrides }
-  return { ...parts, store, engine, receive, health: board.all, ctx: sourceContextOf(parts, gitlabKind), deployment }
+  return { ...parts, store, engine, receive, health: board.all, ctx: sourceContextOf(parts, gitlabKind), deployment: parts.deployment }
 }
 
 const at = (hour: number): string => new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 - 86_400_000 + hour * 3_600_000).toISOString()
@@ -112,7 +120,7 @@ describe('GitLab deployment setup', () => {
     }
     const machine: Machine = machineOf(Config({ stateDir: join(tmpdir(), 'gitlab-setup') }))
     const dep = await resolveGitLab(machine, { host: WEB, project: PROJECT, cli: process.execPath, branch: BRANCH }, probe)
-    expect(dep).toEqual({ cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7, project: PROJECT, projectId: 42,
+    expect(dep).toEqual({ id: TARGET, cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7, project: PROJECT, projectId: 42,
       branch: BRANCH, defaultBranch: 'master', email: 'bot@example.com' })
     expect(calls.map(argv => argv.slice(1))).toEqual([
       ['api', 'user', '--hostname', HOST],
@@ -158,7 +166,13 @@ describe('GitLab deployment setup', () => {
       [`${cli} api projects/${encodeURIComponent(PROJECT)} --hostname ${HOST}`]: JSON.stringify({ id: 42, path_with_namespace: PROJECT,
         default_branch: 'master', permissions: { project_access: { access_level: 30 } } }),
       [`${cli} api projects/42/repository/branches/${encodeURIComponent(BRANCH)} --hostname ${HOST}`]: JSON.stringify({ name: BRANCH }),
+      [`${cli} api user --hostname ${HOST2}`]: JSON.stringify({ id: 2, username: 'sqlchan', email: 'sqlchan@example.com' }),
+      [`${cli} api projects/${encodeURIComponent(PROJECT2)} --hostname ${HOST2}`]: JSON.stringify({ id: 16, path_with_namespace: PROJECT2,
+        default_branch: BRANCH2, permissions: { project_access: { access_level: 30 } } }),
+      [`${cli} api projects/16/repository/branches/${BRANCH2} --hostname ${HOST2}`]: JSON.stringify({ name: BRANCH2 }),
       [`git config -z --show-origin --get-all credential.https://${HOST}.helper`]:
+        `file:${workerGitConfig(dir)}\0${credentialHelper(cli)}\0`,
+      [`git config -z --show-origin --get-all credential.https://${HOST2}.helper`]:
         `file:${workerGitConfig(dir)}\0${credentialHelper(cli)}\0`,
     }
     const subprocess = { spawn: vi.fn((spec: { argv: readonly string[] }) => {
@@ -168,20 +182,27 @@ describe('GitLab deployment setup', () => {
     }) }
     const setup = new Setup({ context: { subprocess } as never, machine: testMachine({ stateDir: dir }), lifetime: new AbortController().signal, restart: vi.fn() })
     const settings = SettingsSchema.parse({ sources: { gitlab: { enabled: true,
-      config: { host: WEB, project: PROJECT, cli, branch: BRANCH, pollSeconds: 120, observeCi: true } } } })
+      config: { host: WEB, project: PROJECT, cli, branch: BRANCH, pollSeconds: 120, observeCi: true,
+        projects: [{ id: 'sqlchan-test1210', host: WEB2, project: PROJECT2, branch: '' }] } } } })
     expect(await setup.run(settings)).toBe(true)
     expect(setup.configured()).toBe(true)
     expect(setup.problem).toBeUndefined()
     expect(setup.deployment.github).toEqual({ cli: '', login: '', noreply: '' })
     expect(setup.deployment.repository).toBe('')
-    expect(setup.deployment.gitlab).toMatchObject({ host: HOST, project: PROJECT, projectId: 42, branch: BRANCH, login: 'agent-bot' })
+    expect(setup.deployment.gitlabs).toMatchObject([
+      { id: TARGET, host: HOST, project: PROJECT, projectId: 42, branch: BRANCH, login: 'agent-bot' },
+      { id: TARGET2, host: HOST2, project: PROJECT2, projectId: 16, branch: BRANCH2, login: 'sqlchan' },
+    ])
     const config = readFileSync(workerGitConfig(dir), 'utf8')
     expect(config).toContain(`[credential "${WEB}"]`)
+    expect(config).toContain(`[credential "${WEB2}"]`)
     expect(config).toContain(credentialHelper(cli))
     if (process.platform === 'win32') expect(config).toContain('[http]\n\tsslBackend = schannel')
     expect(existsSync(join(dir, 'worker-bin', process.platform === 'win32' ? 'glab.cmd' : 'glab'))).toBe(true)
     expect(subprocess.spawn.mock.calls.some(([spec]) => (spec as { argv: string[] }).argv.join(' ') === ['git', 'config', '-z', '--show-origin', '--get-all',
       `credential.https://${HOST}.helper`].join(' '))).toBe(true)
+    expect(subprocess.spawn.mock.calls.some(([spec]) => (spec as { argv: string[] }).argv.join(' ') === ['git', 'config', '-z', '--show-origin', '--get-all',
+      `credential.https://${HOST2}.helper`].join(' '))).toBe(true)
   })
 })
 
@@ -192,29 +213,29 @@ describe('GitLab Triggers and context', () => {
     expect(anyoneAllowed(settings)).toBe(true)
     expect(anyoneAllowed(SettingsSchema.parse({}))).toBe(false)
     const policy = settingsPolicy(settings, { scope: () => ({ listened: true, observed: false, row: 'comments' }) } as never)
-    const trigger = noteTrigger(note({ body: '@agent-bot please fix' }), 'issue', 5, 'd1', issue().web_url, 'agent-bot')
+    const trigger = noteTrigger(note({ body: '@agent-bot please fix' }), TARGET, 'issue', 5, 'd1', issue().web_url, 'agent-bot')
     expect(policy.gate(trigger, { subscriptions: [], correlated: [], pending: [] } as never, [])).toMatchObject({ admissible: true, strength: 'explicit' })
   })
   it('normalizes issues, merge requests and notes, addresses only the configured account, and keeps inline positions', () => {
-    expect(issueTrigger(issue(), 'agent-bot')).toMatchObject({ source: 'gitlab', addressed: 'mention', human: true,
-      threads: [{ source: 'gitlab', id: 'issue:5' }], actor: { source: 'gitlab', id: 'alice' }, meta: { kind: 'issue', target: 'issue', iid: 5 },
-      channel: { thread: 'gitlab:issue:5', address: { target: 'issue', iid: '5' } } })
-    const mr = mergeRequestTrigger(merge(), 'agent-bot')
-    expect(mr).toMatchObject({ id: key('gitlab-mr', '7'), threads: [{ source: 'gitlab', id: 'mr:7' }],
-      meta: { kind: 'mr', target: 'mr', isMergeRequest: true, mrAuthor: 'alice', sourceBranch: 'feature/header', targetBranch: BRANCH } })
+    expect(issueTrigger(issue(), 'agent-bot', TARGET)).toMatchObject({ source: 'gitlab', addressed: 'mention', human: true,
+      threads: [{ source: 'gitlab', id: `${TARGET}:issue:5` }], actor: { source: 'gitlab', id: 'alice' }, meta: { kind: 'issue', target: 'issue', targetId: TARGET, iid: 5 },
+      channel: { thread: `gitlab:${TARGET}:issue:5`, address: { targetId: TARGET, target: 'issue', iid: '5' } } })
+    const mr = mergeRequestTrigger(merge(), 'agent-bot', TARGET)
+    expect(mr).toMatchObject({ id: key('gitlab-mr', TARGET, '7'), threads: [{ source: 'gitlab', id: `${TARGET}:mr:7` }],
+      meta: { kind: 'mr', target: 'mr', targetId: TARGET, isMergeRequest: true, mrAuthor: 'alice', sourceBranch: 'feature/header', targetBranch: BRANCH } })
     expect(mr).not.toHaveProperty('addressed')
     expect(mr.text).toContain('details')
     const diff = note({ id: 102, body: '@agent-bot please adjust', type: 'DiffNote', position: { new_path: 'src/a.ts', new_line: 4 } })
     expect(noteKind(diff)).toBe('inline')
     expect(notePlace(diff)).toBe('src/a.ts:4')
-    expect(noteTrigger(diff, 'mr', 7, 'disc-1', mr.url!, 'agent-bot')).toMatchObject({ source: 'gitlab', addressed: 'mention',
-      meta: { kind: 'inline', target: 'mr', iid: 7, noteId: 102, discussionId: 'disc-1', path: 'src/a.ts', line: 4 },
-      channel: { thread: 'gitlab:mr:7', address: { target: 'mr', iid: '7', discussionId: 'disc-1', url: `${mr.url}#note_102` } }, text: 'src/a.ts:4\n\n@agent-bot please adjust' })
+    expect(noteTrigger(diff, TARGET, 'mr', 7, 'disc-1', mr.url!, 'agent-bot')).toMatchObject({ source: 'gitlab', addressed: 'mention',
+      meta: { kind: 'inline', target: 'mr', targetId: TARGET, iid: 7, noteId: 102, discussionId: 'disc-1', path: 'src/a.ts', line: 4 },
+      channel: { thread: `gitlab:${TARGET}:mr:7`, address: { targetId: TARGET, target: 'mr', iid: '7', discussionId: 'disc-1', url: `${mr.url}#note_102` } }, text: 'src/a.ts:4\n\n@agent-bot please adjust' })
     const bot = { id: 9, username: 'agent-bot', bot: true }
-    expect(issueTrigger(issue({ author: bot }), 'other-bot').human).toBe(false)
-    expect(noteTrigger(note({ author: { id: 3, username: 'ci_bot', user_type: 'project_bot' } }), 'issue', 5, 'd', issue().web_url, 'agent-bot').human).toBe(false)
-    expect(gitlabChannel('issue', 5)).toEqual({ source: 'gitlab', thread: 'gitlab:issue:5', address: { target: 'issue', iid: '5' } })
-    expect(pipelineTrigger(BRANCH, 'abc', 1, 'summary', 'url')).toMatchObject({ meta: { ci: true, branch: BRANCH, revision: 1 }, human: false })
+    expect(issueTrigger(issue({ author: bot }), 'other-bot', TARGET).human).toBe(false)
+    expect(noteTrigger(note({ author: { id: 3, username: 'ci_bot', user_type: 'project_bot' } }), TARGET, 'issue', 5, 'd', issue().web_url, 'agent-bot').human).toBe(false)
+    expect(gitlabChannel(TARGET, 'issue', 5)).toEqual({ source: 'gitlab', thread: `gitlab:${TARGET}:issue:5`, address: { targetId: TARGET, target: 'issue', iid: '5' } })
+    expect(pipelineTrigger(TARGET, BRANCH, 'abc', 1, 'summary', 'url')).toMatchObject({ meta: { ci: true, targetId: TARGET, branch: BRANCH, revision: 1 }, human: false })
     expect(pipelineFact({ status: 'failed' }).problem).toBe(true)
   })
   it('reads a merge request conversation from its description and discussions, marking inline notes and bots', async () => {
@@ -227,7 +248,7 @@ describe('GitLab Triggers and context', () => {
           created_at: at(2), updated_at: at(2) }] },
       ],
     })
-    const trigger = noteTrigger(note({ id: 1, body: 'root note' }), 'mr', 7, 'd1', merge().web_url, 'agent-bot')
+    const trigger = noteTrigger(note({ id: 1, body: 'root note' }), TARGET, 'mr', 7, 'd1', merge().web_url, 'agent-bot')
     const part = await gitlabThreadContext.read(h.commands, trigger, 'thread', undefined, {})
     expect(part.messages.map(message => ({ id: message.id, from: message.from, text: message.text, bot: message.bot, path: message.path, line: message.line }))).toEqual([
       { id: merge().web_url, from: 'alice', text: 'Fix the header\n\ndetails', bot: undefined, path: undefined, line: undefined },
@@ -241,8 +262,8 @@ describe('GitLab Triggers and context', () => {
 describe('GitLab polling', () => {
   it('takes in new issues, merge requests and notes once, advances each list cursor, and uses the configured branch for CI', async () => {
     const h = host({}, { observeMergeRequests: true, observeComments: true })
-    h.store.set(KV.gitlab.issues, { since: at(0) })
-    h.store.set(KV.gitlab.mergeRequests, { since: at(0) })
+    h.store.set(KV.gitlab.issues(TARGET), { since: at(0) })
+    h.store.set(KV.gitlab.mergeRequests(TARGET), { since: at(0) })
     const calls = glab(h, {
       'projects/42/issues': [issue()],
       'projects/42/issues/5/discussions': [{ id: 'd1', notes: [
@@ -258,8 +279,8 @@ describe('GitLab polling', () => {
       .toEqual([['issue', 'issue', 5, true], ['issue', 'conversation', 5, true], ['mr', 'mr', 7, true], ['mr', 'inline', 7, true]])
     expect(h.health.gitlab!.state).toBe('ready')
     expect(calls.some(args => args[1]?.startsWith('projects/42/issues?') && args.includes('--paginate'))).toBe(true)
-    expect(h.store.get(KV.gitlab.issues)!.since > at(4)).toBe(true)
-    expect(h.store.get(KV.gitlab.mergeRequests)!.since > at(4)).toBe(true)
+    expect(h.store.get(KV.gitlab.issues(TARGET))!.since > at(4)).toBe(true)
+    expect(h.store.get(KV.gitlab.mergeRequests(TARGET))!.since > at(4)).toBe(true)
     h.receive.mockClear()
     await pollRound(h.ctx)
     expect(h.receive).not.toHaveBeenCalled()
@@ -286,6 +307,32 @@ describe('GitLab polling', () => {
     expect(h.receive.mock.calls.map(([trigger]) => [trigger.meta.revision, trigger.meta.sha])).toEqual([[1, '1234567abcdef'], [2, '7654321abcdef']])
     expect(calls.some(args => args[1]?.includes(`ref=${encodeURIComponent(BRANCH)}`))).toBe(true)
   })
+  it('watches every configured project with distinct Trigger and Thread ids, per-project cursors and environment', async () => {
+    const h = host({ deployment: testDeployment({ gitlabs: [GL, GL2] }) },
+      { projects: [{ id: 'sqlchan-test1210', host: WEB2, project: PROJECT2, branch: '' }] })
+    for (const id of [TARGET, TARGET2]) {
+      h.store.set(KV.gitlab.issues(id), { since: at(0) })
+      h.store.set(KV.gitlab.mergeRequests(id), { since: at(0) })
+    }
+    const secondIssue = issue({ id: 1002, iid: 5, project_id: 16, description: '@sqlchan please fix the second project',
+      web_url: `${WEB2}/${PROJECT2}/-/issues/5` })
+    const calls = glab(h, {
+      'projects/42/issues': [issue()], 'projects/42/merge_requests': [],
+      'projects/16/issues': [secondIssue], 'projects/16/merge_requests': [],
+    })
+    await pollRound(h.ctx)
+    const triggers = h.receive.mock.calls.map(([trigger]) => trigger)
+    expect(triggers.map(trigger => trigger.meta.targetId)).toEqual([TARGET, TARGET2])
+    expect(new Set(triggers.map(trigger => trigger.id)).size).toBe(2)
+    expect(triggers.map(trigger => trigger.threads[0]!.id)).toEqual([`${TARGET}:issue:5`, `${TARGET2}:issue:5`])
+    expect(h.store.get(KV.gitlab.issues(TARGET))!.since > at(4)).toBe(true)
+    expect(h.store.get(KV.gitlab.issues(TARGET2))!.since > at(4)).toBe(true)
+    expect(calls.some(args => args[1]?.startsWith('projects/16/issues?') && args.includes(HOST2))).toBe(true)
+    const values = gitlabKind.environment!.values({ deployment: h.deployment, config: h.ctx.config('gitlab') as never, trigger: triggers[1]! })
+    expect(values).toMatchObject({ DSH_LLF_SUPERAGENT_GITLAB_URL: WEB2, DSH_LLF_SUPERAGENT_GITLAB_HOST: HOST2,
+      DSH_LLF_SUPERAGENT_GITLAB_PROJECT: PROJECT2, DSH_LLF_SUPERAGENT_GITLAB_BRANCH: BRANCH2,
+      DSH_LLF_SUPERAGENT_GITLAB_ACCOUNT: 'sqlchan', DSH_LLF_SUPERAGENT_GITLAB_TARGET: TARGET2, DSH_LLF_SUPERAGENT_GITLAB_IID: '5' })
+  })
 })
 
 describe('GitLab replies and merge request binding', () => {
@@ -299,7 +346,7 @@ describe('GitLab replies and merge request binding', () => {
         return undefined
       },
     })
-    const message = { id: 'm1', text: 'reply', channel: gitlabChannel('mr', 7, `${WEB}/${PROJECT}/-/merge_requests/7#note_1`, 'disc-1') }
+    const message = { id: 'm1', text: 'reply', channel: gitlabChannel(TARGET, 'mr', 7, `${WEB}/${PROJECT}/-/merge_requests/7#note_1`, 'disc-1') }
     // The POST is a raw-field argument rather than a GET; return a valid note after recording it.
     vi.mocked(h.commands.run).mockImplementation(async (program, args) => {
       calls.push(args)
@@ -322,19 +369,19 @@ describe('GitLab replies and merge request binding', () => {
   })
   it('binds an agent-authored merge request on the ticket branch, refuses others, and ends the ticket when it merges', async () => {
     const h = host()
-    const request = mergeRequestTrigger(merge({ description: '@agent-bot please fix' }), 'agent-bot')
+    const request = mergeRequestTrigger(merge({ description: '@agent-bot please fix' }), 'agent-bot', TARGET)
     h.store.triggers.save(request)
     h.store.tickets.save({ id: 't1', title: 'one', decisionId: 'd1', mandate: { strength: 'explicit', policyVersion: '', basis: { via: 'listed' },
       actor: { source: 'gitlab', id: 'alice' }, scope: '' }, channels: [], assignments: [], inputs: [], undelivered: [], createdAt: '', updatedAt: '',
       execution: { name: 'fix-1', directory: '/w/fix-1', assignment: '' }, origin: { triggerId: request.id, triggerIds: [request.id] } })
     const mr = merge({ author: { id: 7, username: 'agent-bot' }, source_branch: 'agent/fix-1' })
-    expect(claimMergeRequest(h.ctx, 't1', mr)).toBeUndefined()
-    expect(h.store.tickets.get('t1')!.follows).toEqual([{ thread: 'gitlab:mr:7', own: true }])
-    expect(mergeRequestsOf(h.store.tickets.get('t1')!, true)).toEqual([7])
+    expect(claimMergeRequest(h.ctx, 't1', mr, GL)).toBeUndefined()
+    expect(h.store.tickets.get('t1')!.follows).toEqual([{ thread: `gitlab:${TARGET}:mr:7`, own: true }])
+    expect(mergeRequestsOf(h.store.tickets.get('t1')!, true)).toEqual([{ targetId: TARGET, iid: 7 }])
     h.store.tickets.save({ ...h.store.tickets.get('t1')!, id: 't2', execution: { name: 'fix-2', directory: '/w/fix-2', assignment: '' },
       follows: undefined, origin: { triggerId: 'missing-trigger', triggerIds: [] } })
-    expect(claimMergeRequest(h.ctx, 't2', mr)).toContain('does not belong')
-    await observeMergeRequest(h.ctx, { ...mr, state: 'merged', merged_at: at(5), updated_at: at(5) })
+    expect(claimMergeRequest(h.ctx, 't2', mr, GL)).toContain('does not belong')
+    await observeMergeRequest(h.ctx, { ...mr, state: 'merged', merged_at: at(5), updated_at: at(5) }, GL)
     expect(h.store.tickets.get('t1')!.follows![0]!.closed).toMatchObject({ outcome: 'merged' })
   })
 })

@@ -115,7 +115,7 @@ export class Runtime extends Service implements SourceHost {
       const deployed = () => setup.configured()
         ? environmentOf({ deployment: setup.deployment, sources: this.sources, settings: store.settings() }) : undefined
       const feishu = () => setup.configured() && !!setup.deployment.feishu
-      const gitlab = () => setup.configured() && !!setup.deployment.gitlab
+      const gitlab = () => setup.configured() && !!setup.deployment.gitlabs?.length
       const prompts = this.prompts = new Prompts(store, () => machine.promptMaxChars.get(), deployed, feishu, gitlab)
       const masterId = this.masterId = store.get(KV.runtime.masterId) ?? `orchestrator-${key(machine.stateDir)}`
       store.set(KV.runtime.masterId, masterId)
@@ -166,7 +166,7 @@ export class Runtime extends Service implements SourceHost {
             const request = store.triggers.get(ended.origin.triggerId)?.text ?? ''
             const deployment = setup.deployment
             if (deployment.github.login) for (const message of pullEndNotices(ended, request, deployment.repository)) outbox.send(message)
-            if (deployment.gitlab) for (const message of mrEndNotices(ended, request, deployment.gitlab)) outbox.send(message)
+            if (deployment.gitlabs?.length) for (const message of mrEndNotices(ended, request, deployment.gitlabs)) outbox.send(message)
           }
         } })
       // Update the `evals` health entry on every pass if an evaluation failed as unavailable within the last hour.
@@ -201,7 +201,7 @@ export class Runtime extends Service implements SourceHost {
   get feishuProblem(): SetupProblem | undefined { return this.setup.feishuProblem }
   links(): LinkTarget {
     const resolved = this.setup.configured() ? this.setup.deployment : undefined
-    const links = resolved ? { repository: resolved.repository, ...(resolved.gitlab ? { gitlab: resolved.gitlab } : {}),
+    const links = resolved ? { repository: resolved.repository, ...(resolved.gitlabs ? { gitlabs: resolved.gitlabs } : {}),
       ...(resolved.feishu ? { feishu: resolved.feishu } : {}) } : {}
     return channel => this.sources.link(channel, links)
   }

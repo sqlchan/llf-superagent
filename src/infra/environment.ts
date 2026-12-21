@@ -88,8 +88,10 @@ export function workerEnvironment(stateDir: string, base: NodeJS.ProcessEnv = pr
  * Atomically writes worker CLI shims and the isolated git configuration file into the state directory, refusing to overwrite foreign files.
  * Each shim strips the shim directory from PATH before exec so wrapper scripts resolving `gh` or `lark-cli` by name reach the real binary.
  */
-export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' | 'repository' | 'github' | 'gitlab' | 'feishu'>, blockedCommands: readonly string[]): Promise<void> {
-  const { stateDir, github, gitlab, feishu } = deployment
+export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' | 'repository' | 'github' | 'gitlabs' | 'feishu'>, blockedCommands: readonly string[]): Promise<void> {
+  const { stateDir, github, gitlabs = [], feishu } = deployment
+  // Several projects can share one GitLab host; its credential helper is written once.
+  const gitlabHosts = [...new Map(gitlabs.map(target => [target.webUrl, target])).values()]
   const dir = workerBin(stateDir)
   await mkdir(dir, { recursive: true })
   const before = await readdir(dir)
@@ -117,9 +119,10 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
     : `echo ${shellQuote(message)} >&2\nexit 1`
   await shim('gh', github.cli ? run(github.cli) : fail('gh is unavailable: this installation has no GitHub account.'))
   // Only a configured GitLab account gets a glab shim; GitHub-only installations keep their existing command set.
-  if (gitlab) await shim('glab', run(gitlab.cli))
+  if (gitlabs.length) await shim('glab', run(gitlabs[0]!.cli))
   await shim('lark-cli', feishu ? run(feishu.cli) : fail('lark-cli is unavailable: this installation has no Feishu bot.'))
-  const acting = [github.cli ? `gh, which acts as ${github.login}` : '', gitlab ? `glab, which acts as ${gitlab.login}` : ''].filter(Boolean).join(' or ')
+  const acting = [github.cli ? `gh, which acts as ${github.login}` : '',
+    gitlabs.length ? `glab, which acts as ${[...new Set(gitlabs.map(target => target.login))].join(', ')}` : ''].filter(Boolean).join(' or ')
   for (const name of new Set(blockedCommands.filter(name => !WORKER_COMMANDS.includes(name)))) {
     await shim(WINDOWS ? name.replace(/\.(?:cmd|bat|exe)$/i, '') : name, fail(`${name} is blocked in this installation; use ${acting || 'an allowed CLI'}.`))
   }
@@ -133,7 +136,7 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
     ...(WINDOWS ? ['[http]', '\tsslBackend = schannel'] : []),
     ...(github.cli ? ['[credential "https://github.com"]', `\thelper = ${gitQuote(credentialHelper(github.cli))}`,
       '[url "https://github.com/"]', '\tinsteadOf = git@github.com:', '\tinsteadOf = ssh://git@github.com/'] : []),
-    ...(gitlab ? [`[credential "${gitlab.webUrl}"]`, `\thelper = ${gitQuote(credentialHelper(gitlab.cli))}`] : []),
+    ...gitlabHosts.flatMap(target => [`[credential "${target.webUrl}"]`, `\thelper = ${gitQuote(credentialHelper(target.cli))}`]),
     // Include Git LFS filters because the operator's global gitconfig (which usually holds them) is ignored.
     '[filter "lfs"]', '\tclean = git-lfs clean -- %f', '\tsmudge = git-lfs smudge -- %f', '\tprocess = git-lfs filter-process', '\trequired = true',
   ]
@@ -151,16 +154,16 @@ export async function runAsWorker(subprocess: SubprocessRuntime, argv: string[],
 }
 
 /** Verifies that worker git invocations resolve each configured code host's credential helper. */
-export async function verifyEnvironment(deployment: Pick<Deployment, 'github' | 'gitlab' | 'stateDir'>, subprocess: SubprocessRuntime, signal: AbortSignal,
+export async function verifyEnvironment(deployment: Pick<Deployment, 'github' | 'gitlabs' | 'stateDir'>, subprocess: SubprocessRuntime, signal: AbortSignal,
   env?: NodeJS.ProcessEnv): Promise<void> {
-  const { github, gitlab, stateDir } = deployment
+  const { github, gitlabs = [], stateDir } = deployment
   const normalize = (value: string): string => {
     if (!WINDOWS) return value
     return value.startsWith('file:') ? `file:${value.slice(5).replaceAll('\\', '/').toLowerCase()}` : value
   }
   const checks = [
     ...(github.cli ? [{ url: 'https://github.com', cli: github.cli }] : []),
-    ...(gitlab ? [{ url: gitlab.webUrl, cli: gitlab.cli }] : []),
+    ...[...new Map(gitlabs.map(target => [target.webUrl, target])).values()].map(target => ({ url: target.webUrl, cli: target.cli })),
   ]
   for (const check of checks) {
     // `-z` separates fields with NUL and never quotes paths.

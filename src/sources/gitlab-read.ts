@@ -25,7 +25,7 @@ export function pipelineSummary(pipeline: GitLabPipeline, branch: string): strin
   const head = pipeline.status === 'failed' ? `CI failed ${at}: pipeline #${pipeline.id} failed`
     : pipeline.status === 'success' ? `CI passed ${at}: pipeline #${pipeline.id} succeeded`
       : `CI ${pipeline.status} ${at}: pipeline #${pipeline.id}`
-  return `${head}\nRead gitlab/merge_requests/<iid> or use glab to inspect the pipeline ${pipeline.id}.`
+  return `${head}\nRead the target project through glab or its gitlab/ resources to inspect the pipeline ${pipeline.id}.`
 }
 /** Reads the newest pipeline of a branch, if any. */
 export async function latestBranchPipeline(commands: Commands, dep: GitLabDeployment, branch: string): Promise<GitLabPipeline | undefined> {
@@ -70,7 +70,8 @@ export const gitlabThreadContext: ThreadContext<unknown> = {
       const message = { id: trigger.url ?? trigger.id, from: 'CI', at: trigger.at, text: trigger.text, bot: true as const }
       return { messages: [message], body: { status: 'branch_ci', messages: [message] }, status: 'branch_ci' }
     }
-    const dep = commands.deployment.gitlab
+    const dep = commands.deployment.gitlabs?.find(target => target.id === trigger.meta.targetId)
+      ?? (commands.deployment.gitlabs?.length === 1 ? commands.deployment.gitlabs[0] : undefined)
     if (!dep) throw new Error('The GitLab Source has no configured account')
     const target: GitLabTarget = trigger.meta.target === 'mr' ? 'mr' : 'issue'
     const iid = Number(trigger.meta.iid)
@@ -100,12 +101,12 @@ function pageOf(resource: string, messages: ContextMessage[], page: number) {
 }
 /** Reads a GitLab issue, merge request, their notes by page, or one inline discussion as model-facing messages. */
 export async function readGitLab(commands: Commands, resource: string): Promise<unknown> {
-  const header = /^gitlab\/(issues|merge_requests)\/([1-9]\d*)(?:\/(notes)\/([1-9]\d*)|(\/discussions)\/([^/]+))?$/.exec(resource)
-  if (!header) throw new Error('Use gitlab/issues/<iid>, gitlab/merge_requests/<iid>, or append /notes/<page> or /discussions/<id>')
-  const [, area, rawIid, , rawPage, , rawDiscussion] = header
+  const header = /^gitlab\/([0-9a-f]{12})\/(issues|merge_requests)\/([1-9]\d*)(?:\/(notes)\/([1-9]\d*)|(\/discussions)\/([^/]+))?$/.exec(resource)
+  if (!header) throw new Error('Use gitlab/<target>/issues/<iid> or gitlab/<target>/merge_requests/<iid>, or append /notes/<page> or /discussions/<id>; the target is DSH_LLF_SUPERAGENT_GITLAB_TARGET')
+  const [, targetId, area, rawIid, , rawPage, , rawDiscussion] = header
   const target: GitLabTarget = area === 'merge_requests' ? 'mr' : 'issue'
   const iid = Number(rawIid)
-  const config = commands.deployment.gitlab
+  const config = commands.deployment.gitlabs?.find(target => target.id === targetId)
   if (!config) throw new Error('The GitLab Source has no configured account')
   const tally: Tally = { skipped: 0 }
   if (rawDiscussion !== undefined) {
@@ -118,7 +119,7 @@ export async function readGitLab(commands: Commands, resource: string): Promise<
   const discussions = await gitlabDiscussions(commands, config, target, iid, tally)
   const inline = target === 'mr'
   const allNotes = notesOf(discussions, inline)
-  if (rawPage !== undefined) return { ...pageOf(`gitlab/${area}/${iid}/notes`, allNotes, Number(rawPage)), ...tally.skipped ? { skipped: tally.skipped } : {} }
+  if (rawPage !== undefined) return { ...pageOf(`gitlab/${targetId}/${area}/${iid}/notes`, allNotes, Number(rawPage)), ...tally.skipped ? { skipped: tally.skipped } : {} }
   if (target === 'mr') {
     const mr = await gitlabGet(commands, config, MergeRequestSchema, projectPath(config, `/merge_requests/${iid}`))
     return { iid: mr.iid, number: mr.iid, title: mr.title, state: mr.state, source_branch: mr.source_branch, target_branch: mr.target_branch,

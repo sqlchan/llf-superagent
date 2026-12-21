@@ -104,7 +104,7 @@ function setupView(runtime: HttpHost) {
   return {
     machine: machineView(runtime.machine), problem: runtime.setupProblem ?? null, feishuProblem: runtime.feishuProblem ?? null,
     accounts: resolved ? { repository: resolved.repository, agent: resolved.github.login,
-      gitlab: resolved.gitlab ? { host: resolved.gitlab.host, project: resolved.gitlab.project, branch: resolved.gitlab.branch, agent: resolved.gitlab.login } : null,
+      gitlabs: resolved.gitlabs?.map(target => ({ host: target.host, project: target.project, branch: target.branch, agent: target.login })) ?? null,
       feishu: resolved.feishu ? { appId: resolved.feishu.appId, brand: resolved.feishu.brand, botId: resolved.feishu.botId, name: resolved.feishu.name } : null } : null,
   }
 }

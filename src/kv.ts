@@ -52,9 +52,10 @@ export const KV = {
    * GitLab Source: per-list repository read cursor, per-Issue/MR subscribed-thread cursor, and the working branch's
    * pipeline failure state with the revision counter that keeps each CI Trigger ID distinct.
    */
-  gitlab: { issues: record<{ since: string }>('gitlab-issues'), mergeRequests: record<{ since: string }>('gitlab-merge-requests'),
+  gitlab: { issues: family<{ since: string }, [target: string]>('gitlab-issues:'),
+    mergeRequests: family<{ since: string }, [target: string]>('gitlab-merge-requests:'),
     threadCursor: family<string, [thread: string]>('gitlab-thread:'),
-    branchCi: record<{ branch?: string; failed?: boolean; revision: number; pipelineId?: number }>('gitlab-branch-ci') },
+    branchCi: family<{ branch?: string; failed?: boolean; revision: number; pipelineId?: number }, [target: string]>('gitlab-branch-ci:') },
   /**
    * Feishu Source: known chats (`true` for direct messages); per-chat history cursor and active topics mapped from topic ID
    * to last-seen timestamp; and per-polled-thread seen message IDs and initialization flag.

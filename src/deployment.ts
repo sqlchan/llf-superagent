@@ -1,5 +1,6 @@
 /** Plugin configuration and startup verification for repository access and agent CLI identities. */
 import { LIMITS } from './limits.ts'
+import { createHash } from 'node:crypto'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, extname, isAbsolute, join } from 'node:path'
 import type { Volatile } from '@deepseek-ai/cordis'
@@ -49,9 +50,15 @@ export const GithubAccountsSchema = z.object({
   repository: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
   cli: z.string().trim().default(''),
 })
-/** Self-hosted GitLab settings; the project is a full path, including subgroups. An empty branch follows the project's default branch. */
+/** One more GitLab project on the same glab CLI; `id` is the row key the settings form uses. */
+export const GitLabProjectEntrySchema = z.object({
+  id: z.string().trim().regex(/^[a-z0-9][a-z0-9-]*$/, 'lowercase letters, digits and dashes').default(''),
+  host: z.string().trim().default(''), project: z.string().trim().default(''), branch: z.string().trim().default(''),
+}).strict()
+/** Self-hosted GitLab settings; the first project uses host/project/branch, extra projects use `projects`. An empty branch follows the project's default branch. */
 export const GitLabAccountsSchema = z.object({
   host: z.string().trim().default(''), project: z.string().trim().default(''), cli: z.string().trim().default(''), branch: z.string().trim().default(''),
+  projects: z.array(GitLabProjectEntrySchema).default([]),
 })
 export const FeishuBotSchema = z.object({ cli: z.string().trim().default('') })
 /** Source configuration keys that affect deployment setup and trigger a restart when changed. */
@@ -62,14 +69,19 @@ export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = {
 export interface Deployment extends Machine {
   repository: string
   github: { cli: string; login: string; noreply: string }
-  gitlab?: GitLabDeployment
+  gitlabs?: GitLabDeployment[]
   feishu?: FeishuBot
 }
 /** Resolved self-hosted GitLab account, project and working branch. `host` is the hostname `glab --hostname` takes; `webUrl` is the browser origin. */
 export interface GitLabDeployment {
+  /** Stable short key for this instance+project, used in Thread refs, Channel addresses and Trigger metadata. */
+  id: string
   cli: string; host: string; webUrl: string; login: string; userId: number
   project: string; projectId: number; branch: string; defaultBranch: string; email: string
 }
+/** Stable identity of a GitLab project across one host; URL and Thread prefixes carry it so equal IIDs in two projects never collide. */
+export const gitlabTargetId = (host: string, project: string): string =>
+  createHash('sha1').update(`${host.toLowerCase()}/${project}`).digest('hex').slice(0, 12)
 export interface FeishuBot { cli: string; appId: string; brand: 'feishu' | 'lark'; botId: string; name: string }
 
 /** Resolve a command name or absolute path to an executable file, ignoring the worker shim directory. */
@@ -184,9 +196,21 @@ export async function resolveGitLab(machine: Machine, gitlab: unknown, probe: Pr
   })
   const branch = parsed(z.looseObject({ name: z.string() }), branchText)
   if (!branch?.name) throw new SetupError('gitlabBranchNotFound', { project: canonical, branch: requested })
-  return { cli, host: host.host, webUrl: host.webUrl, login: user.username, userId: user.id,
+  return { id: gitlabTargetId(host.host, canonical), cli, host: host.host, webUrl: host.webUrl, login: user.username, userId: user.id,
     project: canonical, projectId: project.id, branch: branch.name, defaultBranch,
     email: user.email?.trim() || `${user.username}@noreply.${host.host.split(':')[0]}` }
+}
+/** Resolve the primary GitLab project and every extra project, sharing one glab CLI; duplicate instance+project pairs are kept once. */
+export async function resolveGitLabs(machine: Machine, gitlab: unknown, probe: Probe, path = process.env.PATH ?? ''): Promise<GitLabDeployment[]> {
+  const accounts = GitLabAccountsSchema.parse(gitlab ?? {})
+  const targets = new Map<string, GitLabDeployment>()
+  const primary = await resolveGitLab(machine, { host: accounts.host, project: accounts.project, cli: accounts.cli, branch: accounts.branch }, probe, path)
+  targets.set(primary.id, primary)
+  for (const extra of accounts.projects) {
+    const dep = await resolveGitLab(machine, { host: extra.host, project: extra.project, cli: accounts.cli, branch: extra.branch }, probe, path)
+    if (!targets.has(dep.id)) targets.set(dep.id, dep)
+  }
+  return [...targets.values()]
 }
 
 const AuthStatus = z.object({ appId: z.string().regex(/^cli_[A-Za-z0-9]+$/), brand: z.enum(['feishu', 'lark']).default('feishu'), identities: z.object({ bot: z.object({ status: z.string() }) }) })

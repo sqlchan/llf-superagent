@@ -29,11 +29,13 @@ interface Deployment extends Machine {
     login: string;
     noreply: string;
   };
-  gitlab?: GitLabDeployment;
+  gitlabs?: GitLabDeployment[];
   feishu?: FeishuBot;
 }
 /** Resolved self-hosted GitLab account, project and working branch. `host` is the hostname `glab --hostname` takes; `webUrl` is the browser origin. */
 interface GitLabDeployment {
+  /** Stable short key for this instance+project, used in Thread refs, Channel addresses and Trigger metadata. */
+  id: string;
   cli: string;
   host: string;
   webUrl: string;

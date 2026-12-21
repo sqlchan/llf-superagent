@@ -1,21 +1,21 @@
 /** Normalizes self-hosted GitLab issues, merge requests, discussions, notes and pipelines into domain Triggers. */
 import { z } from 'zod'
 import { key, type ChannelRef, type Trigger } from '../core/index.ts'
-import type { GitLabDeployment } from '../deployment.ts'
+import { gitlabTargetId, type GitLabDeployment } from '../deployment.ts'
 import { escapeRegExp, sameName } from '../infra/text.ts'
 
 export const SOURCE = 'gitlab'
 export type GitLabTarget = 'issue' | 'mr'
-export const targetThread = (target: GitLabTarget, iid: number): string => `${target}:${iid}`
-export const targetThreadKey = (target: GitLabTarget, iid: number): string => `${SOURCE}:${target}:${iid}`
-export const mergeRequestThreadKey = (iid: number): string => `${SOURCE}:mr:${iid}`
-export const ciThreadKey = (branch: string): string => `${SOURCE}:ci:${branch}`
+export const targetThread = (targetId: string, target: GitLabTarget, iid: number): string => `${targetId}:${target}:${iid}`
+export const targetThreadKey = (targetId: string, target: GitLabTarget, iid: number): string => `${SOURCE}:${targetId}:${target}:${iid}`
+export const mergeRequestThreadKey = (targetId: string, iid: number): string => `${SOURCE}:${targetId}:mr:${iid}`
+export const ciThreadKey = (targetId: string, branch: string): string => `${SOURCE}:${targetId}:ci:${branch}`
 export const gitlabPage = (deployment: Pick<GitLabDeployment, 'webUrl' | 'project'>, target: GitLabTarget, iid: number): string =>
   `${deployment.webUrl}/${deployment.project}/-/${target === 'mr' ? 'merge_requests' : 'issues'}/${iid}`
 /** GitLab reply address: an issue or merge request conversation, or the discussion an inline note belongs to. */
-export const gitlabChannel = (target: GitLabTarget, iid: number, url?: string, discussionId?: string): ChannelRef => ({
-  source: SOURCE, thread: targetThreadKey(target, iid),
-  address: { target, iid: String(iid), ...(discussionId ? { discussionId } : {}), ...(url ? { url } : {}) },
+export const gitlabChannel = (targetId: string, target: GitLabTarget, iid: number, url?: string, discussionId?: string): ChannelRef => ({
+  source: SOURCE, thread: targetThreadKey(targetId, target, iid),
+  address: { targetId, target, iid: String(iid), ...(discussionId ? { discussionId } : {}), ...(url ? { url } : {}) },
 })
 
 /** A GitLab user; bot and service accounts are never treated as people. */
@@ -64,21 +64,21 @@ export const mentions = (text: string, username: string): boolean =>
 const author = (user: GitLabUser, agent: string) =>
   ({ actor: { source: SOURCE, id: user.username }, human: isHumanGitLabUser(user) && !sameName(user.username, agent) })
 
-export function issueTrigger(issue: GitLabIssue, agent: string): Trigger {
+export function issueTrigger(issue: GitLabIssue, agent: string, targetId: string): Trigger {
   const body = issue.description ?? ''
-  return { id: key('gitlab-issue', String(issue.iid)), source: SOURCE,
-    threads: [{ source: SOURCE, id: targetThread('issue', issue.iid) }], ...author(issue.author, agent), at: issue.created_at,
+  return { id: key('gitlab-issue', targetId, String(issue.iid)), source: SOURCE,
+    threads: [{ source: SOURCE, id: targetThread(targetId, 'issue', issue.iid) }], ...author(issue.author, agent), at: issue.created_at,
     text: `${issue.title}\n\n${body}`, ...(mentions(body, agent) ? { addressed: 'mention' as const } : {}),
-    channel: gitlabChannel('issue', issue.iid, issue.web_url), url: issue.web_url,
-    meta: { kind: 'issue', target: 'issue', iid: issue.iid, issueAuthor: issue.author.username } }
+    channel: gitlabChannel(targetId, 'issue', issue.iid, issue.web_url), url: issue.web_url,
+    meta: { kind: 'issue', target: 'issue', targetId, iid: issue.iid, issueAuthor: issue.author.username } }
 }
-export function mergeRequestTrigger(mr: GitLabMergeRequest, agent: string): Trigger {
+export function mergeRequestTrigger(mr: GitLabMergeRequest, agent: string, targetId: string): Trigger {
   const body = mr.description ?? ''
-  return { id: key('gitlab-mr', String(mr.iid)), source: SOURCE,
-    threads: [{ source: SOURCE, id: targetThread('mr', mr.iid) }], ...author(mr.author, agent), at: mr.created_at,
+  return { id: key('gitlab-mr', targetId, String(mr.iid)), source: SOURCE,
+    threads: [{ source: SOURCE, id: targetThread(targetId, 'mr', mr.iid) }], ...author(mr.author, agent), at: mr.created_at,
     text: `${mr.title}\n\n${body}`, ...(mentions(body, agent) ? { addressed: 'mention' as const } : {}),
-    channel: gitlabChannel('mr', mr.iid, mr.web_url), url: mr.web_url,
-    meta: { kind: 'mr', target: 'mr', iid: mr.iid, isMergeRequest: true, mrAuthor: mr.author.username,
+    channel: gitlabChannel(targetId, 'mr', mr.iid, mr.web_url), url: mr.web_url,
+    meta: { kind: 'mr', target: 'mr', targetId, iid: mr.iid, isMergeRequest: true, mrAuthor: mr.author.username,
       sourceBranch: mr.source_branch, ...(mr.target_branch ? { targetBranch: mr.target_branch } : {}) } }
 }
 
@@ -94,34 +94,37 @@ export function noteKind(note: Pick<GitLabNote, 'type' | 'position'>): 'inline' 
   return note.type === 'DiffNote' || note.position ? 'inline' : 'conversation'
 }
 /** Builds a Trigger for one non-system note of an issue or merge request discussion. */
-export function noteTrigger(note: GitLabNote, target: GitLabTarget, iid: number, discussionId: string, webUrl: string,
+export function noteTrigger(note: GitLabNote, targetId: string, target: GitLabTarget, iid: number, discussionId: string, webUrl: string,
   agent: string, replyTo?: number): Trigger {
   const kind = noteKind(note)
   const place = kind === 'inline' ? notePlace(note) : ''
   const updated = note.updated_at ?? note.created_at ?? new Date().toISOString()
   const url = `${webUrl}#note_${note.id}`
-  return { id: key('gitlab-note', target, String(iid), String(note.id), updated), source: SOURCE,
-    threads: [{ source: SOURCE, id: targetThread(target, iid) }], ...author(note.author, agent), at: updated,
+  return { id: key('gitlab-note', targetId, target, String(iid), String(note.id), updated), source: SOURCE,
+    threads: [{ source: SOURCE, id: targetThread(targetId, target, iid) }], ...author(note.author, agent), at: updated,
     text: [place, note.body ?? ''].filter(Boolean).join('\n\n'),
     ...(mentions(note.body ?? '', agent) ? { addressed: 'mention' as const } : {}),
-    channel: gitlabChannel(target, iid, url, discussionId), url,
-    meta: { kind, target, iid, noteId: note.id, discussionId, ...(replyTo ? { inReplyTo: replyTo } : {}),
+    channel: gitlabChannel(targetId, target, iid, url, discussionId), url,
+    meta: { kind, target, targetId, iid, noteId: note.id, discussionId, ...(replyTo ? { inReplyTo: replyTo } : {}),
       ...(kind === 'inline' ? { path: note.position?.new_path ?? note.position?.old_path ?? '',
         line: note.position?.new_line ?? note.position?.old_line ?? null } : {}) } }
 }
 /** Builds a Trigger for a pipeline transition on the configured working branch; it has no conversation to reply to. */
-export function pipelineTrigger(branch: string, sha: string, revision: number, summary: string, url: string): Trigger {
-  return { id: key('gitlab-ci', `branch:${branch}`, String(revision)), source: SOURCE,
-    threads: [{ source: SOURCE, id: `ci:${branch}` }], actor: { source: SOURCE, id: '' }, human: false, at: new Date().toISOString(),
-    text: summary, url, meta: { ci: true, branch, sha, revision } }
+export function pipelineTrigger(targetId: string, branch: string, sha: string, revision: number, summary: string, url: string): Trigger {
+  return { id: key('gitlab-ci', targetId, `branch:${branch}`, String(revision)), source: SOURCE,
+    threads: [{ source: SOURCE, id: `${targetId}:ci:${branch}` }], actor: { source: SOURCE, id: '' }, human: false, at: new Date().toISOString(),
+    text: summary, url, meta: { ci: true, targetId, branch, sha, revision } }
 }
 
 /** Recognizes a GitLab issue or merge request URL (optionally with a note anchor) and maps it to its Thread keys. */
 export function gitlabLinks(query: string): string[] {
   const keys: string[] = []
-  const direct = /^gitlab:(issue|mr):(\d+)$/.exec(query.trim())
-  if (direct) keys.push(`${SOURCE}:${direct[1]}:${direct[2]}`)
-  const url = /^https?:\/\/[^/\s]+\/(.+?)\/-\/(issues|merge_requests)\/(\d+)(?:[/?#].*)?$/i.exec(query.trim())
-  if (url) keys.push(`${SOURCE}:${url[2]!.toLowerCase() === 'issues' ? 'issue' : 'mr'}:${url[3]}`)
+  const direct = /^gitlab:([0-9a-f]{12}):(issue|mr):(\d+)$/.exec(query.trim())
+  if (direct) keys.push(`${SOURCE}:${direct[1]}:${direct[2]}:${direct[3]}`)
+  const url = /^https?:\/\/([^/\s]+)\/(.+?)\/-\/(issues|merge_requests)\/(\d+)(?:[/?#].*)?$/i.exec(query.trim())
+  if (url) {
+    const type = url[3]!.toLowerCase() === 'issues' ? 'issue' : 'mr'
+    keys.push(`${SOURCE}:${gitlabTargetId(url[1]!, decodeURIComponent(url[2]!))}:${type}:${url[4]}`)
+  }
   return keys
 }

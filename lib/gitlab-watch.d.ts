@@ -1,5 +1,5 @@
-import "./intake-CUBlqyOv.js";
-import { _ as Tally, n as Health, r as SourceContext, t as SourceKind } from "./kind-BK2-_bux.js";
+import "./intake-YF2pLkKs.js";
+import { _ as Tally, n as Health, r as SourceContext, t as SourceKind } from "./kind-DUt5M2I_.js";
 import { Context } from "@deepseek-ai/cordis";
 import { z } from "zod";
 //#region src/sources/gitlab-trigger.d.ts
@@ -44,6 +44,12 @@ declare const GitLabConfigSchema: z.ZodObject<{
   project: z.ZodDefault<z.ZodString>;
   cli: z.ZodDefault<z.ZodString>;
   branch: z.ZodDefault<z.ZodString>;
+  projects: z.ZodDefault<z.ZodArray<z.ZodObject<{
+    id: z.ZodDefault<z.ZodString>;
+    host: z.ZodDefault<z.ZodString>;
+    project: z.ZodDefault<z.ZodString>;
+    branch: z.ZodDefault<z.ZodString>;
+  }, z.core.$strict>>>;
   pollSeconds: z.ZodDefault<z.ZodNumber>;
   failuresBeforeError: z.ZodDefault<z.ZodNumber>;
   observeIssues: z.ZodDefault<z.ZodBoolean>;
@@ -63,7 +69,7 @@ interface Round {
   signal?: AbortSignal | undefined;
   tally: Tally;
   failures: string[];
-  mrs: Map<number, Promise<GitLabMergeRequest>>;
+  mrs: Map<string, Promise<GitLabMergeRequest>>;
   readThreads: Set<string>;
 }
 /** One polling round: repository-wide issue/MR/comment observation, branch CI, tracked merge requests, then subscribed threads. */

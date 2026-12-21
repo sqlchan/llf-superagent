@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { liveTicket, type EngineForExecutor, type Ticket } from '../../core/index.ts'
 import { IM_WORDS } from '../../infra/text.ts'
 import { claimPull, readPull } from '../../sources/github-pull.ts'
-import { claimMergeRequest, readMergeRequest } from '../../sources/gitlab-mr.ts'
+import { claimMergeRequest, gitlabTargetForTicket, readMergeRequest } from '../../sources/gitlab-mr.ts'
 import type { SourceContext } from '../../sources/host.ts'
 import { readResource, type ResourceHost } from '../resources.ts'
 import type { Store } from '../store.ts'
@@ -91,13 +91,14 @@ export function executorTools(host: ExecutorToolsHost, ticket: Ticket): Tool[] {
         if (!current || !liveTicket(current)) throw new Error('Ticket ended (PR was closed or work finished); do not resume it')
         if (args.pr_number != null && args.mr_number != null) throw new Error('Report either pr_number or mr_number, not both')
         if (args.pr_number != null && !host.github.deployment.github.login) throw new Error('GitHub is not configured for this deployment; use mr_number for a GitLab merge request, or omit it')
-        if (args.mr_number != null && !host.gitlab.deployment.gitlab) throw new Error('GitLab is not configured for this deployment; omit mr_number')
+        if (args.mr_number != null && !host.gitlab.deployment.gitlabs?.length) throw new Error('GitLab is not configured for this deployment; omit mr_number')
         const pull = args.pr_number != null ? await readPull(host.github, args.pr_number, signal) : undefined
-        const gitlab = host.gitlab.deployment.gitlab
-        const merge = args.mr_number != null && gitlab ? await readMergeRequest(host.gitlab.commands.withSignal(signal), gitlab, args.mr_number) : undefined
+        const target = args.mr_number != null ? gitlabTargetForTicket(host.gitlab, ticketId) : undefined
+        if (args.mr_number != null && !target) throw new Error('This ticket has no GitLab project target; omit mr_number or start the ticket from a GitLab item')
+        const merge = target && args.mr_number != null ? await readMergeRequest(host.gitlab.commands.withSignal(signal), target, args.mr_number) : undefined
         // Claim the PR, record the report, and queue the relay atomically so a rejected PR claim or invalid report leaves no partial state, and a recorded report always reaches the main Session.
         return host.store.atomic(() => {
-          const refused = pull ? claimPull(host.github, ticketId, pull) : merge ? claimMergeRequest(host.gitlab, ticketId, merge) : undefined
+          const refused = pull ? claimPull(host.github, ticketId, pull) : merge && target ? claimMergeRequest(host.gitlab, ticketId, merge, target) : undefined
           if (refused) throw new Error(refused)
           const report = { state: args.state, summary: args.summary, ...(args.human_action !== undefined ? { question: args.human_action } : {}),
             ...(args.question_for_trigger_id ? { askedBy: args.question_for_trigger_id } : {}),

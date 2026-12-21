@@ -58,8 +58,8 @@ export function DeploymentPage({ setup, form, accounts: showAccounts }: { setup:
     : setup.feishuProblem ? setupText(t, setup.feishuProblem) : t('deploymentFeishuNone')
   const rows: [string, string][] = [
     ...accounts?.agent ? [[t('deploymentRepository'), accounts.repository], [t('deploymentAgent'), `@${accounts.agent}`]] as [string, string][] : [],
-    ...accounts?.gitlab ? [[t('deploymentGitlabProject'), `${accounts.gitlab.project} · ${accounts.gitlab.host}`],
-      [t('deploymentGitlabBranch'), accounts.gitlab.branch], [t('deploymentGitlabAgent'), `@${accounts.gitlab.agent}`]] as [string, string][] : [],
+    ...accounts?.gitlabs?.flatMap(target => [[t('deploymentGitlabProject'), `${target.project} · ${target.host}`],
+      [t('deploymentGitlabBranch'), target.branch], [t('deploymentGitlabAgent'), `@${target.agent}`]] as [string, string][]) ?? [],
     [t('deploymentFeishu'), feishu],
   ]
   return <form className="dt-form" onSubmit={event => { void draft.submit(event) }}>
