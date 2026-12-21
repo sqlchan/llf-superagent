@@ -78,6 +78,8 @@ export interface GitLabDeployment {
   id: string
   cli: string; host: string; webUrl: string; login: string; userId: number
   project: string; projectId: number; branch: string; defaultBranch: string; email: string
+  /** GitLab's project-level Jobs/Pipelines feature; without it a pipeline read is 403 and is not a polling failure. */
+  jobsEnabled: boolean
 }
 /** Stable identity of a GitLab project across one host; URL and Thread prefixes carry it so equal IIDs in two projects never collide. */
 export const gitlabTargetId = (host: string, project: string): string =>
@@ -156,7 +158,7 @@ export function gitlabProjectPath(raw: string): string | undefined {
 const GitLabUser = z.looseObject({ id: z.number().int().positive(), username: z.string().regex(/^[A-Za-z0-9_.-]+$/),
   name: z.string().optional(), email: z.string().nullish(), bot: z.boolean().optional(), user_type: z.string().optional() })
 const GitLabProject = z.looseObject({ id: z.number().int().positive(), path_with_namespace: z.string(),
-  default_branch: z.string().nullish(), web_url: z.string().nullish(),
+  default_branch: z.string().nullish(), web_url: z.string().nullish(), jobs_enabled: z.boolean().optional(),
   permissions: z.looseObject({ project_access: z.looseObject({ access_level: z.number() }).nullish(),
     group_access: z.looseObject({ access_level: z.number() }).nullish() }).nullish() })
 const GitLabAccess = 30
@@ -199,6 +201,7 @@ export async function resolveGitLab(machine: Machine, gitlab: unknown, probe: Pr
   if (!branch?.name) throw new SetupError('gitlabBranchNotFound', { project: canonical, branch: requested })
   return { id: gitlabTargetId(host.host, canonical), cli, host: host.host, webUrl: host.webUrl, login: user.username, userId: user.id,
     project: canonical, projectId: project.id, branch: branch.name, defaultBranch,
+    jobsEnabled: project.jobs_enabled === true,
     email: user.email?.trim() || `${user.username}@noreply.${host.host.split(':')[0]}` }
 }
 /** Resolve the primary GitLab project and every extra project, sharing one glab CLI; duplicate instance+project pairs are kept once. */

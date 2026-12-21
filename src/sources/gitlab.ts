@@ -220,7 +220,8 @@ async function pollRepositoryTarget(ctx: SourceContext, round: Round, config: Gi
     try { await pollItems(ctx, round, config, target, dep) }
     catch (error) { if (!stopped(ctx, round)) round.failures.push(`${dep.project} ${target === 'mr' ? 'merge requests' : 'issues'}: ${String(error)}`) }
   }
-  if (!config.observeCi) {
+  // A project with Jobs/Pipelines disabled answers 403 for pipelines; skip it instead of failing every poll.
+  if (!config.observeCi || !dep.jobsEnabled) {
     const seen = ctx.state.get(KV.gitlab.branchCi(dep.id))
     ctx.state.set(KV.gitlab.branchCi(dep.id), seen && { revision: seen.revision })
     return

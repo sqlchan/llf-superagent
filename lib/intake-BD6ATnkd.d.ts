@@ -46,6 +46,8 @@ interface GitLabDeployment {
   branch: string;
   defaultBranch: string;
   email: string;
+  /** GitLab's project-level Jobs/Pipelines feature; without it a pipeline read is 403 and is not a polling failure. */
+  jobsEnabled: boolean;
 }
 interface FeishuBot {
   cli: string;

@@ -27,14 +27,14 @@ const PROJECT = 'group/sub/project'
 const BRANCH = 'release_2.6.200_0831'
 const TARGET = gitlabTargetId(HOST, PROJECT)
 const GL: GitLabDeployment = { id: TARGET, cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7,
-  project: PROJECT, projectId: 42, branch: BRANCH, defaultBranch: 'master', email: 'agent-bot@noreply.example.com' }
+  project: PROJECT, projectId: 42, branch: BRANCH, defaultBranch: 'master', email: 'agent-bot@noreply.example.com', jobsEnabled: true }
 const HOST2 = 'gitlab.hik.com:8443'
 const WEB2 = `https://${HOST2}`
 const PROJECT2 = 'sqlchan/test1210'
 const BRANCH2 = 'main'
 const TARGET2 = gitlabTargetId(HOST2, PROJECT2)
 const GL2: GitLabDeployment = { id: TARGET2, cli: process.execPath, host: HOST2, webUrl: WEB2, login: 'sqlchan', userId: 2,
-  project: PROJECT2, projectId: 16, branch: BRANCH2, defaultBranch: BRANCH2, email: 'sqlchan@example.com' }
+  project: PROJECT2, projectId: 16, branch: BRANCH2, defaultBranch: BRANCH2, email: 'sqlchan@example.com', jobsEnabled: true }
 const dirs: string[] = []
 const stores: Store[] = []
 afterEach(() => {
@@ -116,14 +116,14 @@ describe('GitLab deployment setup', () => {
       const path = argv[2]
       if (path === 'user') return JSON.stringify({ id: 7, username: 'agent-bot', email: 'bot@example.com', user_type: 'human' })
       if (path === `projects/${encodeURIComponent(PROJECT)}`) return JSON.stringify({ id: 42, path_with_namespace: PROJECT, default_branch: 'master',
-        web_url: `${WEB}/${PROJECT}`, permissions: { project_access: { access_level: 30 } } })
+        web_url: `${WEB}/${PROJECT}`, jobs_enabled: true, permissions: { project_access: { access_level: 30 } } })
       if (path === `projects/42/repository/branches/${encodeURIComponent(BRANCH)}`) return JSON.stringify({ name: BRANCH })
       throw new Error(`unexpected probe: ${argv.join(' ')}`)
     }
     const machine: Machine = machineOf(Config({ stateDir: join(tmpdir(), 'gitlab-setup') }))
     const dep = await resolveGitLab(machine, { host: WEB, project: PROJECT, cli: process.execPath, branch: BRANCH }, probe)
     expect(dep).toEqual({ id: TARGET, cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7, project: PROJECT, projectId: 42,
-      branch: BRANCH, defaultBranch: 'master', email: 'bot@example.com' })
+      branch: BRANCH, defaultBranch: 'master', email: 'bot@example.com', jobsEnabled: true })
     expect(calls.map(argv => argv.slice(1))).toEqual([
       ['api', 'user'],
       ['api', `projects/${encodeURIComponent(PROJECT)}`],
@@ -310,6 +310,19 @@ describe('GitLab polling', () => {
     await pollRound(h.ctx)
     expect(h.receive.mock.calls.map(([trigger]) => [trigger.meta.revision, trigger.meta.sha])).toEqual([[1, '1234567abcdef'], [2, '7654321abcdef']])
     expect(calls.some(args => args[1]?.includes(`ref=${encodeURIComponent(BRANCH)}`))).toBe(true)
+  })
+  it('skips branch pipeline reads for a project with Jobs/Pipelines disabled instead of failing every poll', async () => {
+    const noCi = { ...GL, jobsEnabled: false }
+    const h = host({ deployment: testDeployment({ gitlabs: [noCi, GL2] }) }, { observeCi: true })
+    const calls = glab(h, {
+      'projects/42/issues': [], 'projects/42/merge_requests': [],
+      'projects/16/issues': [], 'projects/16/merge_requests': [],
+      'projects/16/pipelines': [{ id: 20, sha: 'abcdef1234567', ref: BRANCH2, status: 'success' }],
+    })
+    await pollRound(h.ctx)
+    expect(calls.some(args => args[1]?.startsWith('projects/42/pipelines'))).toBe(false)
+    expect(calls.some(args => args[1]?.startsWith('projects/16/pipelines'))).toBe(true)
+    expect(h.health.gitlab!.state).toBe('ready')
   })
   it('watches every configured project with distinct Trigger and Thread ids, per-project cursors and environment', async () => {
     const h = host({ deployment: testDeployment({ gitlabs: [GL, GL2] }) },
