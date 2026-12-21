@@ -178,6 +178,7 @@ describe('GitLab deployment setup', () => {
     const config = readFileSync(workerGitConfig(dir), 'utf8')
     expect(config).toContain(`[credential "${WEB}"]`)
     expect(config).toContain(credentialHelper(cli))
+    if (process.platform === 'win32') expect(config).toContain('[http]\n\tsslBackend = schannel')
     expect(existsSync(join(dir, 'worker-bin', process.platform === 'win32' ? 'glab.cmd' : 'glab'))).toBe(true)
     expect(subprocess.spawn.mock.calls.some(([spec]) => (spec as { argv: string[] }).argv.join(' ') === ['git', 'config', '-z', '--show-origin', '--get-all',
       `credential.https://${HOST}.helper`].join(' '))).toBe(true)

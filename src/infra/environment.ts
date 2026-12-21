@@ -129,6 +129,8 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
     // Make git refuse to commit without an explicit identity set by the worker instead of guessing from the operator's OS user.
     '[user]', '\tuseConfigOnly = true',
     '[credential]', '\thelper =',
+    // GIT_CONFIG_NOSYSTEM hides Git for Windows' schannel backend; restore it so HTTPS to the configured hosts works.
+    ...(WINDOWS ? ['[http]', '\tsslBackend = schannel'] : []),
     ...(github.cli ? ['[credential "https://github.com"]', `\thelper = ${gitQuote(credentialHelper(github.cli))}`,
       '[url "https://github.com/"]', '\tinsteadOf = git@github.com:', '\tinsteadOf = ssh://git@github.com/'] : []),
     ...(gitlab ? [`[credential "${gitlab.webUrl}"]`, `\thelper = ${gitQuote(credentialHelper(gitlab.cli))}`] : []),
