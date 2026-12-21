@@ -109,8 +109,10 @@ describe('GitLab deployment setup', () => {
   })
   it('probes the glab account, project push access and the requested working branch', async () => {
     const calls: string[][] = []
-    const probe: Probe = async argv => {
+    const hosts: Array<string | undefined> = []
+    const probe: Probe = async (argv, env) => {
       calls.push(argv)
+      hosts.push(env?.GITLAB_HOST)
       const path = argv[2]
       if (path === 'user') return JSON.stringify({ id: 7, username: 'agent-bot', email: 'bot@example.com', user_type: 'human' })
       if (path === `projects/${encodeURIComponent(PROJECT)}`) return JSON.stringify({ id: 42, path_with_namespace: PROJECT, default_branch: 'master',
@@ -123,10 +125,11 @@ describe('GitLab deployment setup', () => {
     expect(dep).toEqual({ id: TARGET, cli: process.execPath, host: HOST, webUrl: WEB, login: 'agent-bot', userId: 7, project: PROJECT, projectId: 42,
       branch: BRANCH, defaultBranch: 'master', email: 'bot@example.com' })
     expect(calls.map(argv => argv.slice(1))).toEqual([
-      ['api', 'user', '--hostname', HOST],
-      ['api', `projects/${encodeURIComponent(PROJECT)}`, '--hostname', HOST],
-      ['api', `projects/42/repository/branches/${encodeURIComponent(BRANCH)}`, '--hostname', HOST],
+      ['api', 'user'],
+      ['api', `projects/${encodeURIComponent(PROJECT)}`],
+      ['api', `projects/42/repository/branches/${encodeURIComponent(BRANCH)}`],
     ])
+    expect(hosts).toEqual([HOST, HOST, HOST])
   })
   it('names each missing or refused setting at the GitLab Source', async () => {
     const machine: Machine = machineOf(Config({ stateDir: join(tmpdir(), 'gitlab-setup') }))
@@ -162,21 +165,22 @@ describe('GitLab deployment setup', () => {
     dirs.push(dir)
     const cli = process.execPath
     const answers: Record<string, string> = {
-      [`${cli} api user --hostname ${HOST}`]: JSON.stringify({ id: 7, username: 'agent-bot' }),
-      [`${cli} api projects/${encodeURIComponent(PROJECT)} --hostname ${HOST}`]: JSON.stringify({ id: 42, path_with_namespace: PROJECT,
+      [`${HOST}|${cli} api user`]: JSON.stringify({ id: 7, username: 'agent-bot' }),
+      [`${HOST}|${cli} api projects/${encodeURIComponent(PROJECT)}`]: JSON.stringify({ id: 42, path_with_namespace: PROJECT,
         default_branch: 'master', permissions: { project_access: { access_level: 30 } } }),
-      [`${cli} api projects/42/repository/branches/${encodeURIComponent(BRANCH)} --hostname ${HOST}`]: JSON.stringify({ name: BRANCH }),
-      [`${cli} api user --hostname ${HOST2}`]: JSON.stringify({ id: 2, username: 'sqlchan', email: 'sqlchan@example.com' }),
-      [`${cli} api projects/${encodeURIComponent(PROJECT2)} --hostname ${HOST2}`]: JSON.stringify({ id: 16, path_with_namespace: PROJECT2,
+      [`${HOST}|${cli} api projects/42/repository/branches/${encodeURIComponent(BRANCH)}`]: JSON.stringify({ name: BRANCH }),
+      [`${HOST2}|${cli} api user`]: JSON.stringify({ id: 2, username: 'sqlchan', email: 'sqlchan@example.com' }),
+      [`${HOST2}|${cli} api projects/${encodeURIComponent(PROJECT2)}`]: JSON.stringify({ id: 16, path_with_namespace: PROJECT2,
         default_branch: BRANCH2, permissions: { project_access: { access_level: 30 } } }),
-      [`${cli} api projects/16/repository/branches/${BRANCH2} --hostname ${HOST2}`]: JSON.stringify({ name: BRANCH2 }),
+      [`${HOST2}|${cli} api projects/16/repository/branches/${BRANCH2}`]: JSON.stringify({ name: BRANCH2 }),
       [`git config -z --show-origin --get-all credential.https://${HOST}.helper`]:
         `file:${workerGitConfig(dir)}\0${credentialHelper(cli)}\0`,
       [`git config -z --show-origin --get-all credential.https://${HOST2}.helper`]:
         `file:${workerGitConfig(dir)}\0${credentialHelper(cli)}\0`,
     }
     const subprocess = { spawn: vi.fn((spec: { argv: readonly string[] }) => {
-      const answer = answers[spec.argv.join(' ')] ?? ''
+      const key = spec.argv.join(' ')
+      const answer = answers[`${(spec as { env?: NodeJS.ProcessEnv }).env?.GITLAB_HOST ?? ''}|${key}`] ?? answers[key] ?? ''
       const reader = (text: string) => ({ readFrom: () => ({ text, nextOffset: text.length, lossy: false }) })
       return { done: Promise.resolve({ exitCode: 0, signal: null }), collected: { stdout: reader(answer), stderr: reader('') } }
     }) }
@@ -327,7 +331,7 @@ describe('GitLab polling', () => {
     expect(triggers.map(trigger => trigger.threads[0]!.id)).toEqual([`${TARGET}:issue:5`, `${TARGET2}:issue:5`])
     expect(h.store.get(KV.gitlab.issues(TARGET))!.since > at(4)).toBe(true)
     expect(h.store.get(KV.gitlab.issues(TARGET2))!.since > at(4)).toBe(true)
-    expect(calls.some(args => args[1]?.startsWith('projects/16/issues?') && args.includes(HOST2))).toBe(true)
+    expect(calls.some(args => args[1]?.startsWith('projects/16/issues?'))).toBe(true)
     const values = gitlabKind.environment!.values({ deployment: h.deployment, config: h.ctx.config('gitlab') as never, trigger: triggers[1]! })
     expect(values).toMatchObject({ DSH_LLF_SUPERAGENT_GITLAB_URL: WEB2, DSH_LLF_SUPERAGENT_GITLAB_HOST: HOST2,
       DSH_LLF_SUPERAGENT_GITLAB_PROJECT: PROJECT2, DSH_LLF_SUPERAGENT_GITLAB_BRANCH: BRANCH2,
@@ -348,8 +352,10 @@ describe('GitLab replies and merge request binding', () => {
     })
     const message = { id: 'm1', text: 'reply', channel: gitlabChannel(TARGET, 'mr', 7, `${WEB}/${PROJECT}/-/merge_requests/7#note_1`, 'disc-1') }
     // The POST is a raw-field argument rather than a GET; return a valid note after recording it.
-    vi.mocked(h.commands.run).mockImplementation(async (program, args) => {
+    const hosts: Array<Record<string, string | undefined> | undefined> = []
+    vi.mocked(h.commands.run).mockImplementation(async (program, args, _cwd, extraEnv) => {
       calls.push(args)
+      hosts.push(extraEnv)
       const path = args[1]!
       if (args.includes('POST')) {
         const body = args.find(value => value.startsWith('body='))!.slice(5)
@@ -364,7 +370,8 @@ describe('GitLab replies and merge request binding', () => {
     const posts = calls.filter(args => args.includes('POST'))
     expect(posts).toHaveLength(1)
     expect(posts[0]![1]).toBe('projects/42/merge_requests/7/discussions/disc-1/notes')
-    expect(posts[0]).toContain('--hostname'); expect(posts[0]).toContain(HOST)
+    expect(posts[0]).not.toContain('--hostname')
+    expect(hosts.every(env => env?.GITLAB_HOST === HOST)).toBe(true)
     expect(posts[0]!.find(value => value.startsWith('body='))).toContain('<!-- llf-superagent:m1 -->')
   })
   it('binds an agent-authored merge request on the ticket branch, refuses others, and ends the ticket when it merges', async () => {

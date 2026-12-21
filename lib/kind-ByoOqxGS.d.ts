@@ -25,7 +25,7 @@ declare class Commands {
   get deployment(): Deployment;
   get repository(): string;
   withSignal(signal?: AbortSignal): Commands;
-  run(program: string, args: string[], cwd?: string): Promise<string>;
+  run(program: string, args: string[], cwd?: string, extraEnv?: Record<string, string | undefined>): Promise<string>;
   /** Runs the agent's GitHub CLI and parses its JSON output; callers should prefer `api`, which is restricted to the configured repository and validates output. */
   gh<T>(args: string[]): Promise<T>;
   /**

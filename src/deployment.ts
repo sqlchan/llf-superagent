@@ -176,7 +176,8 @@ export async function resolveGitLab(machine: Machine, gitlab: unknown, probe: Pr
   if (!accounts.cli) throw new SetupError('gitlabCliUnset')
   let cli: string
   try { cli = executable(accounts.cli, path, workerBin(stateDir)) } catch (error) { throw new SetupError('gitlabCliMissing', { output: reason(error) }) }
-  const api = (path: string) => probe([cli, 'api', path, '--hostname', host.host])
+  // A host with a port is rejected by `glab api --hostname`; GITLAB_HOST selects the instance instead.
+  const api = (path: string) => probe([cli, 'api', path], { GITLAB_HOST: host.host })
   const userText = await api('user').catch((error: unknown) => { throw new SetupError('gitlabCliSignedOut', { output: reason(error) }) })
   const user = parsed(GitLabUser, userText)
   if (!user) throw new SetupError('gitlabCliNoAccount')
