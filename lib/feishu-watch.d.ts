@@ -1,5 +1,5 @@
-import { F as Thread, U as Trigger } from "./intake-CUIPWgtB.js";
-import { g as Tally, h as SourceRegistry, n as SourceContext, t as SourceKind } from "./kind-CvKdj9NJ.js";
+import { F as Thread, U as Trigger } from "./intake-BD6ATnkd.js";
+import { _ as Tally, g as SourceRegistry, r as SourceContext, t as SourceKind } from "./kind-BTXhDOMw.js";
 import { Context } from "@deepseek-ai/cordis";
 import { z } from "zod";
 //#region src/sources/feishu-read.d.ts
@@ -23,8 +23,8 @@ declare const EventSchema: z.ZodObject<{
   }>;
   sender_id: z.ZodString;
   sender_type: z.ZodEnum<{
-    user: "user";
     bot: "bot";
+    user: "user";
   }>;
   content: z.ZodString;
   create_time: z.ZodString;

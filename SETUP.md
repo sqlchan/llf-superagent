@@ -1,12 +1,44 @@
-# Native DSH 0.3 setup
+# Native DSH 0.4 setup
 
 This is the operator checklist for the native LLF Superagent plugin. It installs into the DSH profile you already use; there is no separate Web service, WSL distribution, dedicated profile or iframe. A coding agent can carry out the steps with you, but never ask for a password, token or app secret in chat: those belong in the CLIs' own login/secret prompts.
 
 ## 1. Install
 
-Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installing from Discover, open **Plugins → 已安装 → LLF Superagent** and switch on **启用 LLF Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all five rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **LLF Superagent**.
+Install the plugin from a tarball/checkout through **Plugins → Add plugin**, or from the market index in [README.md](README.md#install-in-dsh-04) once it lists a DSH 0.4 release. After installing from Discover, open **Plugins → 已安装 → LLF Superagent** and switch on **启用 LLF Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all six rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **LLF Superagent**.
 
 The panel reports what is still missing. Everything below is edited in **LLF Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
+
+## Self-hosted GitLab
+
+The **GitLab (self-hosted)** Source is an alternative to the GitHub Source, not only a second channel. Fill its fields and leave the GitHub repository and CLI empty when GitLab is the only code host. If both code hosts have fields filled, setup checks both and both Sources poll; a broken configuration of either blocks readiness until it is fixed or cleared.
+
+1. Install GitLab CLI (`glab`) on the machine running DSH and sign it in to your instance with its normal prompt: `glab auth login --hostname sys-gitlab.hikvision.com.cn` (replace with your host). Check `glab api user --hostname sys-gitlab.hikvision.com.cn`. Do not paste a token into a chat, the Source settings or a prompt; the plugin keeps no GitLab token and runs `glab` as its logged-in account. The account needs at least Developer access to the project so it can push branches and create merge requests.
+2. Open **LLF Superagent → 设置 → 来源 → GitLab (self-hosted)** and set:
+   - **GitLab instance URL**: for example `https://sys-gitlab.hikvision.com.cn` (the host, without the project path).
+   - **Project**: the full project path including subgroups, for example `PBG/USTA/USTA-nlp`.
+   - **Agent GitLab CLI**: `glab`, or an absolute path to the executable. On Windows it must resolve to an `.exe`.
+   - **Working branch**: the branch new tickets start from, the merge request target and the branch whose pipelines are observed, for example `release_2.6.200_0831`. Leave empty to use the project's default branch.
+   - **More GitLab projects / 更多 GitLab 项目**: optional rows for more projects, possibly on other GitLab instances. Each row has a project key (`a-z`, digits and dashes), the instance URL, the project path and an optional working branch (empty uses that project's default branch). They share the Agent GitLab CLI above, so log that `glab` in to every instance first (`glab auth login --hostname <host>`); saving checks each project's push access and branch and writes a credential helper for each instance. A Ticket's `DSH_LLF_SUPERAGENT_GITLAB_*` variables, `gitlab/<target>/…` resources and merge request binding belong to its own project target. When a host includes a port (`host:port`), the plugin passes it to glab calls as `GITLAB_HOST`, not `--hostname`, because glab's API flag rejects a port.
+   Save. The setup probe signs in as the CLI account, checks push access (Developer or above) to the project, checks that the branch exists, writes the `glab` worker shim and the credential helper for this instance, and restarts llf-superagent.
+3. In **设置 → 策略 / Policy** choose the **GitLab (self-hosted)** tab and add the GitLab usernames that may originate work. Its admission table has rows for new issues, new merge requests, comments and the working branch's pipelines. **评估模式 / Eval mode** still defaults to `observe`.
+4. In **设置 → 执行 / Execution**, set the prepare command so a new ticket directory contains the project at the working branch. On Windows (PowerShell):
+
+   ```powershell
+   git clone --quiet --branch $env:DSH_LLF_SUPERAGENT_GITLAB_BRANCH "$($env:DSH_LLF_SUPERAGENT_GITLAB_URL)/$($env:DSH_LLF_SUPERAGENT_GITLAB_PROJECT).git" "$env:DSH_LLF_SUPERAGENT_DIR"
+   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+   ```
+
+   On macOS or Linux:
+
+   ```sh
+   git clone --quiet --branch "$DSH_LLF_SUPERAGENT_GITLAB_BRANCH" "$DSH_LLF_SUPERAGENT_GITLAB_URL/$DSH_LLF_SUPERAGENT_GITLAB_PROJECT.git" "$DSH_LLF_SUPERAGENT_DIR"
+   ```
+
+   The prepare command and the worker Session see `DSH_LLF_SUPERAGENT_GITLAB_URL`, `DSH_LLF_SUPERAGENT_GITLAB_HOST`, `DSH_LLF_SUPERAGENT_GITLAB_PROJECT`, `DSH_LLF_SUPERAGENT_GITLAB_BRANCH`, `DSH_LLF_SUPERAGENT_GITLAB_ACCOUNT`, `DSH_LLF_SUPERAGENT_GITLAB_COMMIT_EMAIL`, and `DSH_LLF_SUPERAGENT_GITLAB_IID` (the issue or merge request that started the ticket, when it came from GitLab).
+5. The worker creates a branch `agent/<ticket name>` from the working branch, pushes over HTTPS with the isolated `glab` credential helper, opens a merge request into the working branch, and calls `orchestrator_report` with **`mr_number`** (not `pr_number`). Subscribed merge request and issue notes, inline diff comments and pipeline changes on the working branch reach the ticket; a merged or closed merge request ends it like a GitHub PR. The bundled `llf-superagent-gitlab` skill gives workers the `glab` commands and `gitlab/` resources.
+6. Verify in **设置 → 部署 / Deployment** that the GitLab project, branch and agent account are shown, and in **来源 / Sources** that the GitLab Source is running. Then mention the agent's GitLab username from an allowed account in an issue, merge request or comment, for example `@agent-bot Please fix the typo in README.md and open a merge request.` The watcher polls on its interval (at least 60 seconds); the default `observe` mode records a proposal without starting a worker until you switch to `auto` or decide it in the panel.
+
+The Source reads only the configured project. A fork merge request may be discussed, but only a merge request authored by the agent account from a branch of the configured project whose last segment is the ticket name is bound automatically. Installing `glab` and signing in is outside the plugin: `glab auth git-credential` supplies git push credentials, and setup fails with the GitLab card's error when the CLI, project, push permission or branch is missing.
 
 ## 2. GitHub account and repository
 
@@ -23,6 +55,7 @@ Saving a changed account or repository runs the setup probe again and reloads th
 Go to **设置 → 策略 / Policy**.
 
 - Add each GitHub login that may initiate work to the GitHub **allowed** list. Start narrow: only the people or bot accounts that should be able to spend your model budget and write to the repository.
+- For a GitLab Source, use its own **GitLab (self-hosted)** policy tab instead; GitHub and GitLab allowed lists are separate.
 - The GitHub **admission** table decides whether an allowed-but-not-mentioning request, an unlisted mention, or an unlisted unaddressed event is ignored, inferred, or handled explicitly. The normal route for a person is an @-mention from an allowed login.
 - The default rules are **Copy fixes** and **Visual fixes**. Edit their instructions to match the work you want LLF Superagent to accept, or add rules for other work.
 - **评估模式 / Eval mode** defaults to `observe`: proposals are recorded but no Ticket or worker starts. Set it to `auto` when you want accepted requests to run automatically. You can also leave it on `observe` and use the evaluator/manual decisions to learn what it would accept first.
@@ -55,6 +88,7 @@ fi
 ```
 
 The prepare command runs once when a Ticket's directory is created; a later retry or follow-up reuses that directory. Available variables include `DSH_LLF_SUPERAGENT_DIR` (this Ticket's directory), `DSH_LLF_SUPERAGENT_NAME`, `DSH_LLF_SUPERAGENT_TICKET`, `DSH_LLF_SUPERAGENT_GITHUB_REPOSITORY`, `DSH_LLF_SUPERAGENT_GITHUB_ACCOUNT`, `DSH_LLF_SUPERAGENT_GITHUB_NUMBER`, and `DSH_LLF_SUPERAGENT_GITHUB_PR_HEAD` (the PR head ref, when the trigger is a pull request). Use a worktree-based prepare command for a large existing local clone; the original POSIX example remains in the Settings section of [docs/006-deployment.md](docs/006-deployment.md).
+For GitLab tickets use the `DSH_LLF_SUPERAGENT_GITLAB_*` variables in the Self-hosted GitLab section instead; they are empty on tickets from other Sources.
 
 The worker inherits the configured `gh` (and, when configured, `lark-cli`) as `gh`/`lark-cli`, with `GH_TOKEN` and `GITHUB_TOKEN` removed and git using its own configuration. Git commit identity is deliberately not set: the worker prompt tells the agent to commit under the GitHub account identity, and to follow any author named in the Delivery requirements prompt section.
 
@@ -82,6 +116,7 @@ The Feishu Source is visible in **设置 → 来源** and stays inactive until y
 
 - **State:** `~/.dsh/state/llf-superagent` by default (SQLite database, lock, worker shims, worker git config). Back it up before upgrades. Change `stateDir` only through the plugin configuration row; it is an absolute path and takes effect on reload.
 - **Credentials:** the plugin package contains none. GitHub and Feishu logins/configs live in the CLIs. Worker shells do not inherit your ambient `GH_TOKEN`/`GITHUB_TOKEN` or repository-location variables.
+- **Credentials (GitLab):** `glab` login lives in the CLI's own configuration. The plugin stores no token, strips ambient `GITLAB_TOKEN`/`GL_TOKEN` from worker shells, and only writes a `glab` command shim and git credential helper for the configured instance. Removing or changing the Source clears the helper at the next setup.
 - **Stop / update:** disable or remove the bundle in **Plugins**; remove the state directory separately if you also want to delete local history. Restarting DSH is safe: Tickets and their Session history persist. A Ticket that was mid-work resumes after a restart.
 - **Permissions and trust:** worker Sessions run as your OS user with full tool access to their directory and the machine. The Policy rule, allowed lists, and prompt rules are guardrails, not an OS sandbox. Do not point it at credentials you would not let an agent read.
 - **Model use:** the main Session evaluates/coordinates and each worker runs its own Session; both consume the DSH model configured for the profile (or the role model you choose in Execution/Eval). Watch usage on your provider plan.

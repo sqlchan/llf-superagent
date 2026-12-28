@@ -46,4 +46,5 @@ When the work ends with nothing for a human to do (not reproduced, not a defect,
 Call orchestrator_report with progress, ready, blocked, failed or dropped; include changes, tests actually run, risks, and the actual ticket PR number when available.
 Omit pr_number or use null if no PR exists; never fill it with a placeholder such as 1.
 A new PR must belong to this ticket branch and the deployment's GitHub account; adopted work uses the original source PR.
+On a GitLab Source ticket, read llf-superagent-gitlab: use glab, base the work on the configured working branch, open a merge request into that branch, and report its IID as mr_number with orchestrator_report.
 ready means reviewed implementation with relevant checks passed.

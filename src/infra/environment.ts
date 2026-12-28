@@ -1,5 +1,5 @@
 /**
- * Process environment and CLI shims that bind git, gh, and lark-cli to the deployment's accounts and block disallowed commands.
+ * Process environment and CLI shims that bind git, gh, glab and lark-cli to the deployment's accounts and block disallowed commands.
  * Variables read by workers avoid `KEY|PASSWORD|SECRET|TOKEN` in their names because DSH strips credential-shaped variables from child environments.
  * Provides default-path guardrails rather than an OS-level security boundary, as workers run under the operator's OS user.
  */
@@ -16,7 +16,7 @@ const WINDOWS = process.platform === 'win32'
 /** Markers of files written under the project's earlier names (`dsh-tag`, `dsh-go`, `dsh-freelancer`), which `llf-superagent` owns and replaces too. */
 const LEGACY_MARKERS = ['dsh-tag', 'dsh-go', 'dsh-freelancer'].map(name => `# Written by ${name} on every start; edits are lost.`)
 /** Commands workers need, which `blockedCommands` cannot block: the shims and git. */
-export const WORKER_COMMANDS: readonly string[] = ['gh', 'git', 'lark-cli']
+export const WORKER_COMMANDS: readonly string[] = ['gh', 'glab', 'git', 'lark-cli']
 export const workerBin = (stateDir: string): string => join(stateDir, 'worker-bin')
 export const workerGitConfig = (stateDir: string): string => join(stateDir, 'worker-gitconfig')
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
@@ -45,7 +45,7 @@ export const GIT_LOCATION: readonly string[] = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT
  */
 export function agentVariables(stateDir: string): Record<string, string | undefined> {
   return {
-    GH_TOKEN: undefined, GITHUB_TOKEN: undefined,
+    GH_TOKEN: undefined, GITHUB_TOKEN: undefined, GITLAB_TOKEN: undefined, GL_TOKEN: undefined,
     // A worker's git finds the repository from its directory, never from the host's environment.
     ...Object.fromEntries(GIT_LOCATION.map(name => [name, undefined])),
     GIT_CONFIG_GLOBAL: workerGitConfig(stateDir), GIT_CONFIG_NOSYSTEM: '1',
@@ -88,8 +88,10 @@ export function workerEnvironment(stateDir: string, base: NodeJS.ProcessEnv = pr
  * Atomically writes worker CLI shims and the isolated git configuration file into the state directory, refusing to overwrite foreign files.
  * Each shim strips the shim directory from PATH before exec so wrapper scripts resolving `gh` or `lark-cli` by name reach the real binary.
  */
-export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' | 'repository' | 'github' | 'feishu'>, blockedCommands: readonly string[]): Promise<void> {
-  const { stateDir, repository, github, feishu } = deployment
+export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' | 'repository' | 'github' | 'gitlabs' | 'feishu'>, blockedCommands: readonly string[]): Promise<void> {
+  const { stateDir, github, gitlabs = [], feishu } = deployment
+  // Several projects can share one GitLab host; its credential helper is written once.
+  const gitlabHosts = [...new Map(gitlabs.map(target => [target.webUrl, target])).values()]
   const dir = workerBin(stateDir)
   await mkdir(dir, { recursive: true })
   const before = await readdir(dir)
@@ -115,22 +117,30 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
   const fail = (message: string): string => WINDOWS
     ? `@echo ${message} 1>&2\r\n@exit /b 1`
     : `echo ${shellQuote(message)} >&2\nexit 1`
-  await shim('gh', run(github.cli))
+  await shim('gh', github.cli ? run(github.cli) : fail('gh is unavailable: this installation has no GitHub account.'))
+  // Only a configured GitLab account gets a glab shim; GitHub-only installations keep their existing command set.
+  if (gitlabs.length) await shim('glab', run(gitlabs[0]!.cli))
   await shim('lark-cli', feishu ? run(feishu.cli) : fail('lark-cli is unavailable: this installation has no Feishu bot.'))
+  const acting = [github.cli ? `gh, which acts as ${github.login}` : '',
+    gitlabs.length ? `glab, which acts as ${[...new Set(gitlabs.map(target => target.login))].join(', ')}` : ''].filter(Boolean).join(' or ')
   for (const name of new Set(blockedCommands.filter(name => !WORKER_COMMANDS.includes(name)))) {
-    await shim(WINDOWS ? name.replace(/\.(?:cmd|bat|exe)$/i, '') : name, fail(`${name} is blocked in this installation; use gh, which acts as ${github.login}.`))
+    await shim(WINDOWS ? name.replace(/\.(?:cmd|bat|exe)$/i, '') : name, fail(`${name} is blocked in this installation; use ${acting || 'an allowed CLI'}.`))
   }
   for (const name of before) if (!kept.has(name)) await unlink(join(dir, name))
-  await own(workerGitConfig(stateDir), [
+  const config = [
     MARKER,
     // Make git refuse to commit without an explicit identity set by the worker instead of guessing from the operator's OS user.
     '[user]', '\tuseConfigOnly = true',
     '[credential]', '\thelper =',
-    '[credential "https://github.com"]', `\thelper = ${gitQuote(credentialHelper(github.cli))}`,
-    '[url "https://github.com/"]', '\tinsteadOf = git@github.com:', '\tinsteadOf = ssh://git@github.com/',
+    // GIT_CONFIG_NOSYSTEM hides Git for Windows' schannel backend; restore it so HTTPS to the configured hosts works.
+    ...(WINDOWS ? ['[http]', '\tsslBackend = schannel'] : []),
+    ...(github.cli ? ['[credential "https://github.com"]', `\thelper = ${gitQuote(credentialHelper(github.cli))}`,
+      '[url "https://github.com/"]', '\tinsteadOf = git@github.com:', '\tinsteadOf = ssh://git@github.com/'] : []),
+    ...gitlabHosts.flatMap(target => [`[credential "${target.webUrl}"]`, `\thelper = ${gitQuote(credentialHelper(target.cli))}`]),
     // Include Git LFS filters because the operator's global gitconfig (which usually holds them) is ignored.
     '[filter "lfs"]', '\tclean = git-lfs clean -- %f', '\tsmudge = git-lfs smudge -- %f', '\tprocess = git-lfs filter-process', '\trequired = true',
-  ].join('\n') + '\n')
+  ]
+  await own(workerGitConfig(stateDir), config.join('\n') + '\n')
 }
 
 /** Spawns a command through the DSH subprocess runtime, which strips credential-shaped environment variables. */
@@ -143,19 +153,25 @@ export async function runAsWorker(subprocess: SubprocessRuntime, argv: string[],
   throw new CliError(read(handle.collected.stderr).trim() || `${argv.join(' ')} ${ended}`, undefined, exitCode ?? undefined)
 }
 
-/** Verifies that worker git invocations resolve the deployment's GitHub credential helper. */
-export async function verifyEnvironment(deployment: Pick<Deployment, 'github' | 'stateDir'>, subprocess: SubprocessRuntime, signal: AbortSignal,
+/** Verifies that worker git invocations resolve each configured code host's credential helper. */
+export async function verifyEnvironment(deployment: Pick<Deployment, 'github' | 'gitlabs' | 'stateDir'>, subprocess: SubprocessRuntime, signal: AbortSignal,
   env?: NodeJS.ProcessEnv): Promise<void> {
-  const { github, stateDir } = deployment
-  // `-z` separates fields with NUL and never quotes paths.
-  const helpers = (await runAsWorker(subprocess, ['git', 'config', '-z', '--show-origin', '--get-all', 'credential.https://github.com.helper'], stateDir,
-    AbortSignal.any([signal, AbortSignal.timeout(60_000)]), env).catch(() => '')).split('\0')
-  const expected = [`file:${workerGitConfig(stateDir)}`, credentialHelper(github.cli), '']
+  const { github, gitlabs = [], stateDir } = deployment
   const normalize = (value: string): string => {
     if (!WINDOWS) return value
     return value.startsWith('file:') ? `file:${value.slice(5).replaceAll('\\', '/').toLowerCase()}` : value
   }
-  if (helpers.map(normalize).join('\0') !== expected.map(normalize).join('\0')) throw new SetupError('gitTooOld')
+  const checks = [
+    ...(github.cli ? [{ url: 'https://github.com', cli: github.cli }] : []),
+    ...[...new Map(gitlabs.map(target => [target.webUrl, target])).values()].map(target => ({ url: target.webUrl, cli: target.cli })),
+  ]
+  for (const check of checks) {
+    // `-z` separates fields with NUL and never quotes paths.
+    const helpers = (await runAsWorker(subprocess, ['git', 'config', '-z', '--show-origin', '--get-all', `credential.${check.url}.helper`], stateDir,
+      AbortSignal.any([signal, AbortSignal.timeout(60_000)]), env).catch(() => '')).split('\0')
+    const expected = [`file:${workerGitConfig(stateDir)}`, credentialHelper(check.cli), '']
+    if (helpers.map(normalize).join('\0') !== expected.map(normalize).join('\0')) throw new SetupError('gitTooOld')
+  }
 }
 
 /**

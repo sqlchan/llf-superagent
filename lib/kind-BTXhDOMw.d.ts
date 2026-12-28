@@ -1,4 +1,4 @@
-import { F as Thread, I as ThreadFact, R as ThreadRef, S as ChannelRef, U as Trigger, h as SourceScope, l as OutboundMessage, lt as Deployment, m as ScopeResult, t as ReceiveResult, v as AdmissionCell, z as Ticket } from "./intake-CUIPWgtB.js";
+import { F as Thread, I as ThreadFact, R as ThreadRef, S as ChannelRef, U as Trigger, h as SourceScope, l as OutboundMessage, lt as Deployment, m as ScopeResult, t as ReceiveResult, v as AdmissionCell, z as Ticket } from "./intake-BD6ATnkd.js";
 import { Context } from "@deepseek-ai/cordis";
 import { z } from "zod";
 import { DatabaseSync } from "node:sqlite";
@@ -25,7 +25,7 @@ declare class Commands {
   get deployment(): Deployment;
   get repository(): string;
   withSignal(signal?: AbortSignal): Commands;
-  run(program: string, args: string[], cwd?: string): Promise<string>;
+  run(program: string, args: string[], cwd?: string, extraEnv?: Record<string, string | undefined>): Promise<string>;
   /** Runs the agent's GitHub CLI and parses its JSON output; callers should prefer `api`, which is restricted to the configured repository and validates output. */
   gh<T>(args: string[]): Promise<T>;
   /**
@@ -500,7 +500,7 @@ declare class SourceRegistry implements SourceScope {
 }
 //#endregion
 //#region src/setup.d.ts
-type SetupPlace = 'deployment' | 'github' | 'feishu';
+type SetupPlace = 'deployment' | 'github' | 'gitlab' | 'feishu';
 declare const SETUP_PROBLEMS: {
   readonly foreignFile: readonly ["deployment", "{file} was not written by llf-superagent; move it, or choose another state directory."];
   readonly gitTooOld: readonly ["deployment", "git does not read the github.com credential configuration llf-superagent writes; llf-superagent needs git 2.32 or later."];
@@ -513,6 +513,19 @@ declare const SETUP_PROBLEMS: {
   readonly repositoryUnreadable: readonly ["github", "@{account} cannot read {repository}."];
   readonly repositoryUnreported: readonly ["github", "The agent GitHub CLI did not return {repository}."];
   readonly repositoryReadOnly: readonly ["github", "@{account} cannot push to {repository}."];
+  readonly gitlabHostUnset: readonly ["gitlab", "The GitLab Source names no GitLab instance."];
+  readonly gitlabHostInvalid: readonly ["gitlab", "The GitLab instance URL {host} is not a valid HTTP(S) URL."];
+  readonly gitlabProjectUnset: readonly ["gitlab", "The GitLab Source names no project."];
+  readonly gitlabProjectInvalid: readonly ["gitlab", "The GitLab project {project} is not a valid group/project path."];
+  readonly gitlabCliUnset: readonly ["gitlab", "The agent GitLab CLI is not set."];
+  readonly gitlabCliMissing: readonly ["gitlab", "The agent GitLab CLI was not found."];
+  readonly gitlabCliSignedOut: readonly ["gitlab", "The agent GitLab CLI cannot read its account."];
+  readonly gitlabCliNoAccount: readonly ["gitlab", "The agent GitLab CLI did not report a GitLab account."];
+  readonly gitlabProjectUnreadable: readonly ["gitlab", "@{account} cannot read {project}."];
+  readonly gitlabProjectUnreported: readonly ["gitlab", "The agent GitLab CLI did not return {project}."];
+  readonly gitlabProjectReadOnly: readonly ["gitlab", "@{account} cannot push to {project}."];
+  readonly gitlabBranchMissing: readonly ["gitlab", "The GitLab project has no default branch to work from."];
+  readonly gitlabBranchNotFound: readonly ["gitlab", "The GitLab project {project} has no branch {branch}."];
   readonly feishuCliFailed: readonly ["feishu", "The bot lark-cli does not work."];
   readonly feishuNoApp: readonly ["feishu", "auth status of the bot lark-cli did not report the app."];
   readonly feishuBotNotReady: readonly ["feishu", "The bot identity of app {app} is {status}; configure the app secret with lark-cli."];
@@ -673,6 +686,8 @@ type Family<V, A extends unknown[]> = ((...name: A) => Key<V>) & {
 declare const HEALTH_TEXT: {
   readonly setupPending: "Waiting for the deployment check";
   readonly sourceOff: "Off";
+  readonly githubUnset: "The Source is on, and no GitHub account is configured";
+  readonly gitlabUnset: "The Source is on, and no GitLab account is configured";
   readonly feishuCliUnset: "The Source is on, and its bot lark-cli is not set";
   readonly feishuBotMissing: "Waiting for the Feishu bot";
   readonly pollFailures: "{count} consecutive failed polls; last: {error}";
@@ -847,7 +862,7 @@ interface ChannelLink {
   label: Localized;
   triggerId?: string;
 }
-type ChannelLinks = Partial<Pick<Deployment, 'repository' | 'feishu'>>;
+type ChannelLinks = Partial<Pick<Deployment, 'repository' | 'gitlabs' | 'feishu'>>;
 /** Outbound messaging adapter for a source kind's threads. */
 interface SourceChannel<C> {
   /** Whether a reply may still go to `address`; without it, every address may receive replies. */
@@ -954,4 +969,4 @@ interface SourceInstance<C extends Record<string, unknown> = Record<string, unkn
   config: C;
 }
 //#endregion
-export { apply as a, name as c, pollThreads as d, pollTicketPulls as f, Tally as g, SourceRegistry as h, Retry as i, pollFailure as l, commentTrigger as m, SourceContext as n, githubKind as o, GithubComment as p, GithubConfig as r, inject as s, SourceKind as t, pollRound as u };
+export { Tally as _, Retry as a, inject as c, pollRound as d, pollThreads as f, SourceRegistry as g, commentTrigger as h, GithubConfig as i, name as l, GithubComment as m, Health as n, apply as o, pollTicketPulls as p, SourceContext as r, githubKind as s, SourceKind as t, pollFailure as u };

@@ -29,7 +29,25 @@ interface Deployment extends Machine {
     login: string;
     noreply: string;
   };
+  gitlabs?: GitLabDeployment[];
   feishu?: FeishuBot;
+}
+/** Resolved self-hosted GitLab account, project and working branch. `host` is the hostname `glab --hostname` takes; `webUrl` is the browser origin. */
+interface GitLabDeployment {
+  /** Stable short key for this instance+project, used in Thread refs, Channel addresses and Trigger metadata. */
+  id: string;
+  cli: string;
+  host: string;
+  webUrl: string;
+  login: string;
+  userId: number;
+  project: string;
+  projectId: number;
+  branch: string;
+  defaultBranch: string;
+  email: string;
+  /** GitLab's project-level Jobs/Pipelines feature; without it a pipeline read is 403 and is not a polling failure. */
+  jobsEnabled: boolean;
 }
 interface FeishuBot {
   cli: string;
