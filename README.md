@@ -2,15 +2,17 @@
 
 > **Research prototype for reference only, not an official DeepSeek product.** This code grew out of a team's day-to-day development work, with much of the engineering done by coding agents. Treat it as research code, not production-ready software. Review and adapt it before using it in your own environment.
 >
-> This is the **native DeepSeek Harness 0.3 port** of the original Superagent research prototype, renamed to LLF Superagent (`llf-superagent`). It runs as a normal DSH plugin, with a React panel in DSH's main area and managed DSH Sessions for its work. It needs no separate WSL service, dedicated DSH profile, iframe launcher, DSH 0.2 installation, or patched DSH packages.
+> This is the **native DeepSeek Harness 0.4 port** of the original Superagent research prototype, renamed to LLF Superagent (`llf-superagent`). It runs as a normal DSH plugin, with a React panel in DSH's main area and managed DSH Sessions for its work. It needs no separate WSL service, dedicated DSH profile, iframe launcher, DSH 0.2 installation, or patched DSH packages.
 
 LLF Superagent (`llf-superagent`) is a proactive coding agent for one GitHub repository or for self-hosted GitLab projects, optionally also for Feishu chats. It listens for requests, applies a Policy that you write, turns authorized requests into Tickets, opens an isolated work directory for each Ticket, and works in its own DSH Session. When it is done it answers in the original conversation, for example with a pull request or GitLab merge request. A sidebar panel shows what needs a person.
 
 It is also a way of working with an agent: **take as little human attention as possible, and give as much value as possible.** An agent that can act for a whole team can also waste a whole team's attention, so it acts only when asked or when a rule the team wrote allows it, and speaks only when someone must act or can use a result. [docs/000-philosophy.md](docs/000-philosophy.md) explains the principle and what it asks of the operator.
 
-## Install in DSH 0.3
+## Install in DSH 0.4
 
-Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, with the experimental plugin-market bundle available, and a model provider already configured in DSH. The plugin renders on the same machine as DSH; there is no server to start by hand.
+Requirements: **DeepSeek Harness Desktop 0.4.0-rc.1 or later in the 0.4 line**, with the experimental plugin-market bundle available, and a model provider already configured in DSH. The plugin renders on the same machine as DSH; there is no server to start by hand.
+
+The market index in this repository still pins the published 0.3-line release. Builds from this checkout target DSH 0.4; install them from the checkout or a packed tarball until a 0.4 release is published to the index.
 
 ### From the plugin market
 
@@ -20,7 +22,7 @@ Requirements: **DeepSeek Harness Desktop 0.3.0-rc.4 or later in the 0.3 line**, 
    `https://raw.githubusercontent.com/sqlchan/llf-superagent/main/market/index.json`
 
 3. Open the **LLF Superagent** card and choose **Install**. Keep the source confirmation that DSH shows.
-4. DSH installs market bundles disabled for safety. Open **Plugins → 已安装 / Installed → LLF Superagent** and switch on **启用 LLF Superagent / Enable LLF Superagent**. All five plugin rows (the host, GitHub and Feishu watchers, and the two agent presets) should show as running.
+4. DSH installs market bundles disabled for safety. Open **Plugins → 已安装 / Installed → LLF Superagent** and switch on **启用 LLF Superagent / Enable LLF Superagent**. All six plugin rows (the host, GitHub, GitLab and Feishu watchers, and the two agent presets) should show as running.
 5. A **LLF Superagent** entry appears in the sidebar. Open it and follow [SETUP.md](SETUP.md) to connect your own GitHub account and repository.
 
 This is the one-click route: the index points to a commit-pinned copy of this repository that includes the built plugin. No npm login is needed on the recipient's side.
@@ -31,7 +33,7 @@ If **Discover** reports that it cannot read the index, DSH could not reach `raw.
 
 ### From a package or this checkout
 
-From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `llf-superagent-0.3.0.tgz` is a complete plugin package. [Release v0.3.0](https://github.com/sqlchan/llf-superagent/releases/tag/v0.3.0) also attaches the same tarball. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
+From this checkout, run `pnpm install`, `pnpm build` and `pnpm pack`; the resulting `llf-superagent-0.4.0.tgz` is a complete plugin package. [GitHub Releases](https://github.com/sqlchan/llf-superagent/releases) lists published packages. In DSH Desktop use **Plugins → Add plugin** and give it the tarball's absolute path. For a non-Desktop profile, `dsh plugin --profile <name> add <tarball>` also works. For a local checkout, install the checkout directory through **Plugins → Add plugin** (DSH keeps it linked) after building.
 
 ## First run
 

@@ -1,10 +1,10 @@
-# Native DSH 0.3 setup
+# Native DSH 0.4 setup
 
 This is the operator checklist for the native LLF Superagent plugin. It installs into the DSH profile you already use; there is no separate Web service, WSL distribution, dedicated profile or iframe. A coding agent can carry out the steps with you, but never ask for a password, token or app secret in chat: those belong in the CLIs' own login/secret prompts.
 
 ## 1. Install
 
-Install the plugin from the market index in [README.md](README.md#install-in-dsh-03), or from a tarball/checkout through **Plugins → Add plugin**. After installing from Discover, open **Plugins → 已安装 → LLF Superagent** and switch on **启用 LLF Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all five rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **LLF Superagent**.
+Install the plugin from a tarball/checkout through **Plugins → Add plugin**, or from the market index in [README.md](README.md#install-in-dsh-04) once it lists a DSH 0.4 release. After installing from Discover, open **Plugins → 已安装 → LLF Superagent** and switch on **启用 LLF Superagent**; DSH's market install leaves a bundle disabled until that switch is turned on, and all six rows should then show as running. Refresh or reopen DSH if the new sidebar entry does not appear, then open **LLF Superagent**.
 
 The panel reports what is still missing. Everything below is edited in **LLF Superagent → 设置 / Settings** and saved there, except the CLI logins and the Feishu app setup, which stay in your terminal and the CLIs.
 
